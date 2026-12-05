@@ -1,9 +1,18 @@
 name: PR Title
 
 # Enforces Conventional Commit PR titles (the squash-merge commit subject).
+#
+# Triggered by `pull_request`, not `pull_request_target`. GitHub blocks
+# `pull_request_target` on public repositories by default ("GitHub restricts
+# `pull_request_target` on public repositories by default"), so after this repo
+# became public every run failed at startup with zero jobs. The restriction
+# exists because `pull_request_target` runs with the base repository's token
+# on events from fork PRs; this check only reads the title from the event
+# payload, so the plain trigger is enough and keeps a fork PR's token
+# read-only. tests/test_ci_guards.py fails any workflow that reintroduces it.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
