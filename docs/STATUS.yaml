@@ -311,16 +311,22 @@ sprints:
         title: Public repository with code scanning enabled
         owner: SEC/REL
         status: partial
-        evidence: [.github/workflows/codeql.yml, .github/workflows/mcpscan.yml]
+        evidence: [.github/workflows/codeql.yml, .github/workflows/mcpscan.yml, tests/test_ci_guards.py]
         note: >-
           The repo-verifiable half is the workflows: codeql.yml uploads results
-          on push and pull_request, and mcpscan.yml gates its SARIF job on
-          github.event.repository.visibility == 'public'. Whether the
+          on push, pull_request and a weekly schedule, and every job that needs
+          Advanced Security (CodeQL analyze, the mcpscan.yml SARIF upload,
+          dependency review) is gated on github.event.repository.visibility ==
+          'public', which tests/test_ci_guards.py enforces. Whether the
           repository is in fact public with code scanning enabled is a GitHub
           setting this repo cannot inspect; it was confirmed externally on
           2026-10-23 by CodeQL succeeding after three consecutive
           configuration-error failures and by the dogfood job no longer
-          skipping.
+          skipping. It regressed from late November while the repository was
+          private (Actions jobs blocked on metered minutes; CodeQL failing with
+          "Code scanning is not enabled for this repository", since codeql.yml
+          was then the one ungated workflow) and was restored on 2026-12-05,
+          when the repository API again reported it public.
       - id: T-602
         title: Pre-merge CodeQL on pull requests
         owner: SEC
