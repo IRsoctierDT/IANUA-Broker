@@ -18,6 +18,12 @@ and each failure surfaced only after the change had merged or the PR had run:
   repository, where every run fails. Such jobs must carry the repository's
   single convention, ``if: github.event.repository.visibility == 'public'``,
   so they skip (neutral) while private and self-activate when public.
+* **No ``pull_request_target``.** GitHub blocks that trigger on public
+  repositories by default, and the run fails at startup with zero jobs
+  ("GitHub restricts `pull_request_target` on public repositories by
+  default"). ``pr-title.yml`` hit this the moment the repository went public.
+  The trigger runs with the base repository's token on fork-PR events, so
+  workflows use ``pull_request`` with a read-only token instead.
 """
 
 from __future__ import annotations
@@ -240,3 +246,54 @@ def test_public_guard_is_accepted(condition: str) -> None:
 )
 def test_other_conditions_are_rejected(condition: object) -> None:
     assert not _is_public_guard(condition)
+
+
+# --- invariant 4: no pull_request_target (blocked on public repositories) ----
+
+_FORBIDDEN_TRIGGER = "pull_request_target"
+
+
+def _triggers(workflow: dict[Any, Any]) -> set[str]:
+    """Event names a parsed workflow listens to, in any of the three YAML forms."""
+    # YAML 1.1 (PyYAML) reads a bare ``on:`` key as boolean True.
+    on = workflow.get("on", workflow.get(True))
+    if isinstance(on, str):
+        return {on}
+    if isinstance(on, list):
+        return {str(event) for event in on}
+    if isinstance(on, dict):
+        return {str(event) for event in on}
+    return set()
+
+
+@pytest.mark.parametrize("workflow", _workflows(), ids=lambda p: p.name)
+def test_workflow_has_triggers(workflow: Path) -> None:
+    # Fail closed: a parse that finds no trigger would pass the check below vacuously.
+    assert _triggers(yaml.safe_load(workflow.read_text(encoding="utf-8")) or {}), (
+        f"{workflow.name}: no `on:` triggers found"
+    )
+
+
+@pytest.mark.parametrize("workflow", _workflows(), ids=lambda p: p.name)
+def test_no_workflow_uses_pull_request_target(workflow: Path) -> None:
+    triggers = _triggers(yaml.safe_load(workflow.read_text(encoding="utf-8")) or {})
+    assert _FORBIDDEN_TRIGGER not in triggers, (
+        f"{workflow.name}: `{_FORBIDDEN_TRIGGER}` is blocked on public repositories "
+        f"by default (the run fails at startup) and runs with the base repository's "
+        f"token on fork-PR events; use `pull_request` instead"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("on: pull_request_target\n", {"pull_request_target"}),
+        ("on: [push, pull_request_target]\n", {"push", "pull_request_target"}),
+        ("on:\n  pull_request_target:\n    types: [opened]\n", {"pull_request_target"}),
+        ("'on':\n  pull_request:\n    types: [opened]\n", {"pull_request"}),
+        ("on:\n  push:\n  schedule:\n    - cron: '0 0 * * 1'\n", {"push", "schedule"}),
+        ("name: no triggers\n", set()),
+    ],
+)
+def test_trigger_parsing_covers_every_form(text: str, expected: set[str]) -> None:
+    assert _triggers(yaml.safe_load(text)) == expected
