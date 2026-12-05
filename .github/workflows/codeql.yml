@@ -12,16 +12,21 @@
 name: "CodeQL Advanced"
 
 on:
-  # Code scanning is enabled for this repository, so PRs are scanned before
-  # merge: a finding should block the change that introduces it rather than
-  # land on main and be reported afterwards. The PR trigger was removed while
-  # code scanning was still disabled at the repository level (every PR run
-  # failed with "Code scanning is not enabled for this repository"); that
-  # condition no longer holds, so pre-merge scanning is restored.
+  # PRs are scanned before merge: a finding should block the change that
+  # introduces it rather than land on main and be reported afterwards.
   #
   # The push runs keep the default branch's alert set current (and are what
   # dismiss alerts once a fix merges); the weekly schedule re-scans unchanged
   # code against newly published queries.
+  #
+  # Code scanning is a GitHub Advanced Security feature: free on a public
+  # repository, unavailable on a private personal one, where every run fails
+  # with "Code scanning is not enabled for this repository". The analyze job is
+  # therefore guarded on visibility, like mcpscan.yml and dependency-review.yml:
+  # it skips (neutral) while the repo is private and self-activates when it is
+  # public. While private, SAST/SCA stay covered by bandit + pip-audit in ci.yml.
+  # This is the advanced setup: GitHub's CodeQL *default* setup must stay off,
+  # since running both fails the advanced run with a configuration error.
   push:
     branches: [ "main" ]
   pull_request:
@@ -38,6 +43,9 @@ jobs:
     #   - https://gh.io/using-larger-runners (GitHub.com only)
     # Consider using larger runners or machines with greater resources for possible analysis time improvements.
     runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}
+    # See the note under `on:`. Scheduled runs carry the repository object in
+    # their payload too, so the weekly scan is gated the same way.
+    if: github.event.repository.visibility == 'public'
     permissions:
       # required for all workflows
       security-events: write

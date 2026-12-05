@@ -1,0 +1,242 @@
+# Copyright 2026 Ivan Rozenblad
+# SPDX-License-Identifier: Apache-2.0
+"""Guard: CI configuration that GitHub only rejects at run time.
+
+Each invariant here once turned the pipeline red with nothing wrong in the code,
+and each failure surfaced only after the change had merged or the PR had run:
+
+* **One CodeQL Action release.** Every step that uses ``github/codeql-action``
+  must run the same release, or CodeQL fails the run with "Loaded a
+  configuration file for version X, but running version Y". Dependabot used to
+  bump ``init``, ``analyze`` and ``upload-sarif`` in separate PRs, so each PR
+  was red on its own and ``main`` went red between merges (#171 had to bump
+  init and analyze by hand; the same split recurred for 4.39.4 and 4.39.5).
+* **Dependabot moves them together.** The ``github-actions`` update must group
+  every CodeQL sub-action, so the first invariant holds for automated bumps.
+* **GitHub Advanced Security jobs are gated on visibility.** Code scanning
+  upload and dependency review are unavailable on a private personal
+  repository, where every run fails. Such jobs must carry the repository's
+  single convention, ``if: github.event.repository.visibility == 'public'``,
+  so they skip (neutral) while private and self-activate when public.
+"""
+
+from __future__ import annotations
+
+import re
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+_ROOT = Path(__file__).resolve().parent.parent
+_WORKFLOW_DIR = _ROOT / ".github" / "workflows"
+_DEPENDABOT = _ROOT / ".github" / "dependabot.yml"
+
+_CODEQL_ACTION = "github/codeql-action"
+# Actions that need GitHub Advanced Security (free on public repositories only).
+_GHAS_ACTIONS = (f"{_CODEQL_ACTION}/", "actions/dependency-review-action")
+_PUBLIC_GUARD = "github.event.repository.visibility == 'public'"
+
+# A live ``uses:`` line for a CodeQL sub-action: ref, SHA and release comment.
+_CODEQL_USES = re.compile(
+    r"^\s*(?:-\s+)?uses:\s*(?P<name>github/codeql-action/[\w./-]+)@(?P<sha>\S+)"
+    r"\s*(?:#\s*(?P<version>\S+))?\s*$"
+)
+
+
+def _workflows() -> list[Path]:
+    return sorted(p for p in _WORKFLOW_DIR.iterdir() if p.suffix in {".yml", ".yaml"})
+
+
+def _codeql_pins(text: str) -> list[tuple[str, str, str | None]]:
+    """``(name, sha, version comment)`` for each CodeQL sub-action a workflow uses."""
+    return [
+        (m["name"], m["sha"], m["version"])
+        for m in map(_CODEQL_USES.match, text.splitlines())
+        if m is not None
+    ]
+
+
+def _all_codeql_pins() -> dict[str, list[tuple[str, str, str | None]]]:
+    found = {wf.name: _codeql_pins(wf.read_text(encoding="utf-8")) for wf in _workflows()}
+    return {name: pins for name, pins in found.items() if pins}
+
+
+def _releases(pins: list[tuple[str, str, str | None]]) -> set[tuple[str, str | None]]:
+    """The distinct ``(sha, version)`` releases a set of pins resolves to."""
+    return {(sha, version) for _, sha, version in pins}
+
+
+def _is_public_guard(condition: object) -> bool:
+    """True only for the bare visibility guard, with or without ``${{ }}``."""
+    if not isinstance(condition, str):
+        return False
+    expr = condition.strip()
+    if expr.startswith("${{") and expr.endswith("}}"):
+        expr = expr[3:-2].strip()
+    return " ".join(expr.split()) == _PUBLIC_GUARD
+
+
+def _step_uses(job: dict[str, Any]) -> list[str]:
+    steps = job.get("steps") or []
+    return [s["uses"] for s in steps if isinstance(s, dict) and isinstance(s.get("uses"), str)]
+
+
+def _ghas_jobs() -> list[tuple[str, str, dict[str, Any]]]:
+    """Every ``(workflow, job id, job)`` with a step that needs Advanced Security."""
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    for wf in _workflows():
+        data = yaml.safe_load(wf.read_text(encoding="utf-8")) or {}
+        for job_id, job in (data.get("jobs") or {}).items():
+            if isinstance(job, dict) and any(
+                ref.startswith(_GHAS_ACTIONS) for ref in _step_uses(job)
+            ):
+                out.append((wf.name, job_id, job))
+    return out
+
+
+def _codeql_group_patterns() -> list[list[str]]:
+    """Pattern lists of every group on the github-actions Dependabot update."""
+    data = yaml.safe_load(_DEPENDABOT.read_text(encoding="utf-8"))
+    groups: list[list[str]] = []
+    for update in data.get("updates") or []:
+        if update.get("package-ecosystem") != "github-actions":
+            continue
+        for group in (update.get("groups") or {}).values():
+            groups.append(list(group.get("patterns") or []))
+    return groups
+
+
+def _grouped_together(names: set[str], groups: list[list[str]]) -> bool:
+    """True if one group's patterns match every name (Dependabot ``*`` globs)."""
+    return any(all(any(fnmatchcase(n, p) for p in patterns) for n in names) for patterns in groups)
+
+
+# --- invariant 1: one CodeQL Action release across the repository -----------
+
+
+def test_codeql_action_is_used() -> None:
+    # Fail closed: if the steps were renamed or moved, the guards below must not
+    # pass vacuously.
+    assert _all_codeql_pins(), f"no {_CODEQL_ACTION} steps found under {_WORKFLOW_DIR}"
+
+
+def test_every_codeql_step_runs_one_release() -> None:
+    pins = _all_codeql_pins()
+    releases = _releases([p for wf_pins in pins.values() for p in wf_pins])
+    assert len(releases) == 1, (
+        f"every {_CODEQL_ACTION} step must be pinned to the same commit and "
+        f"'# vX.Y.Z' release, or CodeQL fails the run on a version mismatch; found "
+        f"{sorted(releases, key=str)} in {pins}"
+    )
+
+
+def test_release_check_detects_a_split_bump() -> None:
+    # The shape Dependabot produced before the group: init bumped, analyze not.
+    text = (
+        f"      - uses: {_CODEQL_ACTION}/init@{'a' * 40} # v4.39.5\n"
+        f"      - uses: {_CODEQL_ACTION}/analyze@{'b' * 40} # v4.39.4\n"
+        f"      #  uses: {_CODEQL_ACTION}/autobuild@{'c' * 40} # v1.0.0  (commented out)\n"
+    )
+    pins = _codeql_pins(text)
+    assert [name for name, _, _ in pins] == [
+        f"{_CODEQL_ACTION}/init",
+        f"{_CODEQL_ACTION}/analyze",
+    ]
+    assert len(_releases(pins)) == 2
+
+
+def test_release_check_detects_same_comment_different_commit() -> None:
+    # A re-pointed SHA under an unchanged comment is still two releases.
+    text = (
+        f"  - uses: {_CODEQL_ACTION}/init@{'a' * 40} # v4.39.5\n"
+        f"  - uses: {_CODEQL_ACTION}/analyze@{'b' * 40} # v4.39.5\n"
+    )
+    assert len(_releases(_codeql_pins(text))) == 2
+
+
+# --- invariant 2: Dependabot bumps every CodeQL sub-action in one PR ----------
+
+
+def test_dependabot_groups_every_codeql_sub_action() -> None:
+    names = {name for pins in _all_codeql_pins().values() for name, _, _ in pins}
+    groups = _codeql_group_patterns()
+    assert _grouped_together(names, groups), (
+        f"{_DEPENDABOT.relative_to(_ROOT)}: the github-actions update needs one "
+        f"group whose patterns match all of {sorted(names)}, so Dependabot bumps "
+        f"them in a single PR; groups found: {groups}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("groups", "expected"),
+    [
+        ([["github/codeql-action*"]], True),
+        ([["github/codeql-action/*"]], True),
+        ([["github/codeql-action/init", "github/codeql-action/analyze"]], True),
+        ([], False),  # no group: one PR per sub-action
+        ([["github/codeql-action/init"]], False),  # analyze left out
+        # Split across two groups is still two PRs.
+        ([["github/codeql-action/init"], ["github/codeql-action/analyze"]], False),
+        ([["GitHub/CodeQL-Action*"]], False),  # case matters
+        ([["actions/*"]], False),
+    ],
+)
+def test_grouping_check(groups: list[list[str]], expected: bool) -> None:
+    names = {f"{_CODEQL_ACTION}/init", f"{_CODEQL_ACTION}/analyze"}
+    assert _grouped_together(names, groups) is expected
+
+
+# --- invariant 3: Advanced Security jobs skip while the repository is private --
+
+
+def test_ghas_jobs_are_found() -> None:
+    # Fail closed, as above: codeql.yml, mcpscan.yml and dependency-review.yml.
+    assert _ghas_jobs(), "no job using an Advanced Security action was found"
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job_id", "job"),
+    [pytest.param(wf, job_id, job, id=f"{wf}:{job_id}") for wf, job_id, job in _ghas_jobs()],
+)
+def test_ghas_job_is_gated_on_public_visibility(
+    workflow: str, job_id: str, job: dict[str, Any]
+) -> None:
+    assert _is_public_guard(job.get("if")), (
+        f"{workflow} job '{job_id}' uses an Advanced Security action and fails on "
+        f"a private repository; gate it with `if: {_PUBLIC_GUARD}` "
+        f"(found: {job.get('if')!r})"
+    )
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        _PUBLIC_GUARD,
+        f"${{{{ {_PUBLIC_GUARD} }}}}",
+        f"  ${{{{{_PUBLIC_GUARD}}}}}  ",
+        "github.event.repository.visibility  ==  'public'",
+    ],
+)
+def test_public_guard_is_accepted(condition: str) -> None:
+    assert _is_public_guard(condition)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        None,  # ungated: red on every private-repo run
+        "",
+        "always()",
+        "github.event.repository.visibility != 'public'",
+        "github.event.repository.visibility == 'private'",
+        f"{_PUBLIC_GUARD} || always()",  # guard defeated
+        f"always() || {_PUBLIC_GUARD}",
+        "github.event.repository.private == false",  # not the repo's convention
+        True,
+    ],
+)
+def test_other_conditions_are_rejected(condition: object) -> None:
+    assert not _is_public_guard(condition)
