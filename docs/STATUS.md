@@ -131,7 +131,7 @@ blocked while it was private.
 
 | Ticket | Title | Owner | Status | Evidence |
 |---|---|---|---|---|
-| T-601 | Public repository with code scanning enabled | SEC/REL | 🟡 | `codeql.yml`, `mcpscan.yml` (workflows committed; the GitHub setting itself is not repo-verifiable) |
+| T-601 | Public repository with code scanning enabled | SEC/REL | 🟡 | `codeql.yml`, `mcpscan.yml`, `tests/test_ci_guards.py` (workflows committed + guarded; the GitHub setting itself is not repo-verifiable) |
 | T-602 | Pre-merge CodeQL on pull requests | SEC | ✅ | `codeql.yml` (`pull_request` trigger restored in #146) |
 | T-603 | MCPscan dogfood in CI: self-scan + SARIF upload | SEC/QA | ✅ | `mcpscan.yml`, `tests/test_self_scan.py` |
 | T-604 | `docs/` published to GitHub Pages behind a human gate | REL | ✅ | `pages.yml`, `docs/index.html`, `docs/.nojekyll` |
@@ -142,7 +142,12 @@ blocked while it was private.
 > repository is public with code scanning enabled is a GitHub setting this repo
 > cannot inspect, so the row stays 🟡. It was confirmed externally on
 > 2026-10-23 by CodeQL succeeding after three consecutive configuration-error
-> failures and by the dogfood job no longer skipping its visibility gate.
+> failures and by the dogfood job no longer skipping its visibility gate. It
+> regressed from late November while the repository was private (Actions jobs
+> blocked on metered minutes; CodeQL failing with "Code scanning is not enabled",
+> as `codeql.yml` was then the one ungated workflow) and was restored on
+> 2026-12-05, when the repository API again reported it public. Every Advanced
+> Security job is now visibility-gated, enforced by `tests/test_ci_guards.py`.
 > **T-603 note:** the CI counterpart to T-403's in-suite self-scan. First live
 > run reported overall posture **A** with two INFO findings, both the hosted
 > runner's own sshd rather than anything in this repo. The scan step is

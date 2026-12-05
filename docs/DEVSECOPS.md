@@ -329,25 +329,36 @@ predictable, not speculative): `services/`, `packages/`, `docker/`, `infra/`
 | Workflow | Trigger | Purpose |
 |---|---|---|
 | `ci.yml` | PR, push | lint, format, types, SAST, tests+coverage, build (3 OS × 3 Py) |
-| CodeQL (default setup) | GitHub-managed | semantic security analysis (python + actions); enabled in repo settings, not a workflow file |
+| `codeql.yml` | PR, push → main, weekly | CodeQL advanced setup: semantic security analysis (python + actions); public repos only |
+| `mcpscan.yml` | PR, push → main | dogfood: mcpscan scans its own checkout and uploads SARIF to code scanning; public repos only |
 | `dependency-review.yml` | PR | block PRs that add vulnerable/incompatible deps |
 | `pr-title.yml` | PR | enforce Conventional Commit PR titles |
 | `release-please.yml` | push → main | maintain release PR (version + changelog), tag, publish to PyPI via Trusted Publishing, and attach the CycloneDX SBOM + SHA-256 checksums — the sole release path |
 | `pages.yml` | CI success on main, manual | publish `docs/` to GitHub Pages (SHA-pinned Node 24 actions) after owner approval on the `github-pages` environment; replaces the built-in branch deploy |
-| `dependabot.yml` | schedule | pip + github-actions update PRs, weekly |
+| `dependabot.yml` | schedule | pip + github-actions update PRs, weekly; every `github/codeql-action` sub-action is bumped in one grouped PR |
 
-> **CodeQL & dependency-review are GitHub Advanced Security features** — free on
-> **public** repos, unavailable on a private personal repo.
-> - **CodeQL** runs via GitHub's **default setup** (Settings → Code security),
->   which is GitHub-managed and analyzes python + actions. Do **not** also commit
->   an advanced `codeql.yml`: default + advanced conflict and the advanced run
->   fails with a configuration error.
-> - **`dependency-review.yml`** is guarded with
+> **Code scanning (CodeQL, SARIF upload) & dependency review are GitHub Advanced
+> Security features** — free on **public** repos, unavailable on a private
+> personal repo, where every run fails ("Code scanning is not enabled for this
+> repository").
+> - **CodeQL** runs from the committed **advanced setup**, `codeql.yml`. GitHub's
+>   CodeQL **default setup** must stay **off** (Settings → Code security): default
+>   + advanced conflict, and the advanced run fails with a configuration error
+>   (the three failures before 2026-10-23 recorded under T-601 in `STATUS.md`).
+> - **Every job that needs Advanced Security** — CodeQL's `analyze`, the
+>   `mcpscan.yml` SARIF upload, and `dependency-review.yml` — carries
 >   `if: github.event.repository.visibility == 'public'`, so it skips (neutral)
 >   while private and self-activates when the repo is public.
+>   `tests/test_ci_guards.py` fails any such job that lacks the guard.
+> - **One CodeQL release.** Every `github/codeql-action` step (`init`, `analyze`,
+>   `upload-sarif`) must be pinned to the same release, or CodeQL fails the run
+>   on a version mismatch. Dependabot groups them so they move in one PR, and
+>   `tests/test_ci_guards.py` fails a change that splits them.
 >
 > On a private repo, SAST/SCA are still covered by `bandit` + `pip-audit` in the
-> security job.
+> security job. Going private also moves Actions onto **metered minutes**: the
+> 3 OS × 3 Python matrix runs macOS and Windows cells, billed at a premium, on
+> every PR and every merge, so check the spending limit before switching.
 
 ---
 
@@ -380,8 +391,11 @@ the UI once:
 
 - [ ] Settings → Code security: enable **Secret scanning** + **Push protection**.
 - [ ] Settings → Code security: enable **Dependabot alerts** + **security updates**.
-- [ ] Settings → Code security: enable **CodeQL default setup** (GitHub-managed;
-      do not also commit an advanced `codeql.yml` — they conflict).
+- [ ] Settings → Code security: leave **CodeQL default setup off** — CodeQL runs
+      from the committed advanced `codeql.yml`, and the two conflict.
+- [ ] Keep the repository **public**: code scanning, SARIF upload and dependency
+      review are unavailable on a private personal repo, and Actions minutes
+      become metered (see the note under §10).
 - [ ] Settings → Actions → General → Workflow permissions: enable **"Allow
       GitHub Actions to create and approve pull requests"**. **Required for
       release-please** to open its release PR — without it the workflow fails with
