@@ -22,4 +22,14 @@ updates:
     labels: ["ci", "dependencies"]
     commit-message:
       prefix: "ci"
-      
+    groups:
+      # Every step that uses github/codeql-action (init, analyze, upload-sarif)
+      # must run the same release: CodeQL fails a run whose init and analyze
+      # versions differ ("Loaded a configuration file for version X, but running
+      # version Y"). Ungrouped, Dependabot opens one PR per sub-action, so each
+      # PR is red on its own and main goes red between merges (#171 had to bump
+      # init and analyze by hand). One group moves them in a single PR;
+      # tests/test_ci_guards.py fails any change that splits them again.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
