@@ -20,13 +20,13 @@
 meta:
   product: IANUA-Broker (mcpscan)
   cli: mcpscan
-  updated: "2026-10-23"
+  updated: "2026-12-08"
   # Bumped by release-please (extra-files); the drift guard in
   # tests/test_status_sync.py asserts it matches pyproject.toml.
   release: "1.11.7" # x-release-please-version
   source_of_truth: docs/STATUS.yaml
   view: docs/STATUS.md
-  test_coverage: "95.96% combined statement+branch (gate: fail_under=90 in pyproject.toml)"
+  test_coverage: "96.40% combined statement+branch, measured on Linux / Python 3.13 (gate: fail_under=90 in pyproject.toml)"
   status_values: [done, done_doc, partial, pending, unverified]
 
 sprints:
@@ -386,3 +386,46 @@ sprints:
           classify_reachability() returns private_lan/HIGH exactly as for an
           RFC 1918 address and lan/scope.py accepts the target, leaving every
           expected finding in the runbook correct verbatim.
+
+  - id: 7
+    name: "Agent content & server source checks"
+    status: done
+    tickets:
+      - id: T-701
+        title: Static checks over skills, agents, commands, plugins and hooks
+        owner: SEC/BE
+        status: done
+        evidence:
+          - src/mcpscan/checks/skill_content.py
+          - src/mcpscan/discovery/agent_content.py
+          - tests/test_checks_skill_content.py
+          - tests/test_agent_content_discovery.py
+          - tests/test_engine_content_source.py
+        note: >-
+          Unreleased: in the source tree, in no PyPI release yet. Opt-in via
+          --inspect-skill-content; static and read-only. Six check ids
+          (SKILL-HIDDEN-UNICODE, SKILL-INJECTION-TEXT, SKILL-REMOTE-EXEC,
+          SKILL-TOOLS-UNRESTRICTED, HOOK-REMOTE-EXEC, HOOK-CREDENTIAL-PATH).
+          Covers the Claude Code layout only (.claude/ and plugin roots). It
+          matches fixed shapes and is not a safety verdict. Checked once by
+          hand against 367 installed skill/agent/command files (5 hits, all
+          accurate; three false positives found in that pass were fixed and
+          are regression tests) - one machine's sample, not a benchmark.
+      - id: T-702
+        title: Source checks of local Python MCP servers
+        owner: SEC/BE
+        status: done
+        evidence:
+          - src/mcpscan/checks/server_source.py
+          - src/mcpscan/discovery/server_source.py
+          - tests/test_checks_server_source.py
+          - tests/test_engine_content_source.py
+        note: >-
+          Unreleased: in the source tree, in no PyPI release yet. Opt-in via
+          --inspect-server-source; parse-only, source is never imported or run.
+          Four check ids (SRC-SHELL-EXEC, SRC-CODE-EVAL, SRC-PATH-UNCONFINED,
+          SRC-SSRF-FETCH). Python only, and only servers launched from a local
+          .py file; python -m, npx/uvx, containers and other languages are out
+          of scope. Per-function analysis: a parameter handed to a helper is
+          treated as checked. No recall or precision figure exists - it has
+          not been measured against a labelled corpus of real servers.

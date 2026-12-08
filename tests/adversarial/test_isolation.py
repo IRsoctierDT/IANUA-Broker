@@ -161,6 +161,8 @@ def test_every_opt_in_inspection_stays_offline(tmp_path: Path, no_network: list[
         inspect_token_stores=True,
         inspect_telemetry=True,
         inspect_broker=True,
+        inspect_skill_content=True,
+        inspect_server_source=True,
         now_epoch=1_800_000_000,
     )
     assert no_network == []

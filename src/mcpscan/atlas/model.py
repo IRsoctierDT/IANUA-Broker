@@ -131,6 +131,18 @@ _CIS_AUDIT_LOG = FrameworkRef(Framework.CIS, "Control 8", "Audit Log Management"
 # AI RMF GOVERN — governance is the honest home for the broker family.
 _IMPAIR_DEFENSES = FrameworkRef(Framework.ATTACK, "T1562", "Impair Defenses")
 
+# Agent content and server source (R-SKILL-CONTENT, R-SERVER-SOURCE). A
+# download piped into a shell is Ingress Tool Transfer feeding a command
+# interpreter. A tool parameter reaching a shell or eval is the model's output
+# handled as code (OWASP LLM05). An unconfined path hands the tool the local
+# filesystem (T1005). ATT&CK has no SSRF technique; T1090 (Proxy) is the closest
+# direct match — the server is made to relay a request to a destination the
+# caller could not reach itself.
+_INGRESS_TRANSFER = FrameworkRef(Framework.ATTACK, "T1105", "Ingress Tool Transfer")
+_LLM_OUTPUT = FrameworkRef(Framework.OWASP_LLM, "LLM05", "Improper Output Handling")
+_LOCAL_DATA = FrameworkRef(Framework.ATTACK, "T1005", "Data from Local System")
+_PROXY = FrameworkRef(Framework.ATTACK, "T1090", "Proxy")
+
 # --- the mapping table --------------------------------------------------------
 # Key: the finding id a check emits. Value: its citations, strongest-first.
 MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
@@ -287,6 +299,32 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
+    # Agent content (R-SKILL-CONTENT): the TOOL-* poisoning primitives, found in
+    # text the agent loads as instructions rather than in tool metadata.
+    "SKILL-HIDDEN-UNICODE": (
+        _OBFUSCATION,
+        _ATLAS_PROMPT_INJECTION,
+        _LLM_PROMPT_INJECTION,
+        _RMF_MANAGE,
+        _CIS_APPSEC,
+    ),
+    "SKILL-INJECTION-TEXT": (
+        _IMPERSONATION,
+        _ATLAS_PROMPT_INJECTION,
+        _LLM_PROMPT_INJECTION,
+        _RMF_MANAGE,
+        _CIS_APPSEC,
+    ),
+    "SKILL-REMOTE-EXEC": (_CMD_INTERPRETER, _INGRESS_TRANSFER, _LLM_SUPPLY, _RMF_MANAGE),
+    "SKILL-TOOLS-UNRESTRICTED": (_CMD_INTERPRETER, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    # Hooks run as shell on agent events, with no model or prompt in the loop.
+    "HOOK-REMOTE-EXEC": (_CMD_INTERPRETER, _INGRESS_TRANSFER, _LLM_SUPPLY, _RMF_MANAGE),
+    "HOOK-CREDENTIAL-PATH": (_CREDS_IN_FILES, _ATLAS_CREDS, _RMF_MANAGE, _CIS_DATA),
+    # Server source (R-SERVER-SOURCE): a tool parameter reaching a dangerous call.
+    "SRC-SHELL-EXEC": (_CMD_INTERPRETER, _LLM_OUTPUT, _RMF_MANAGE, _CIS_APPSEC),
+    "SRC-CODE-EVAL": (_CMD_INTERPRETER, _LLM_OUTPUT, _RMF_MANAGE, _CIS_APPSEC),
+    "SRC-PATH-UNCONFINED": (_LOCAL_DATA, _LLM_AGENCY, _RMF_MANAGE, _CIS_APPSEC),
+    "SRC-SSRF-FETCH": (_PROXY, _LLM_AGENCY, _RMF_MANAGE, _CIS_APPSEC),
     # Inspection health for the live surface, like CONFIG-UNREADABLE: an
     # un-inspected tool list is a defence-evasion gap.
     "LIVE-TOOLS-UNAVAILABLE": (_IMPAIR_DEFENSES, _RMF_MANAGE, _CIS_CONFIG),

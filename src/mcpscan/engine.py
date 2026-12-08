@@ -23,7 +23,11 @@ from .adapters.claude import ClaudeAdapter
 from .adapters.cline import ClineAdapter
 from .adapters.continue_ import ContinueAdapter
 from .adapters.cursor import CursorAdapter
-from .adapters.paths import datapack_store_path, ianua_broker_manifest_candidates
+from .adapters.paths import (
+    claude_user_dir,
+    datapack_store_path,
+    ianua_broker_manifest_candidates,
+)
 from .adapters.vscode import VSCodeAdapter
 from .adapters.windsurf import WindsurfAdapter
 from .adapters.zed import ZedAdapter
@@ -52,6 +56,13 @@ from .checks.secrets import (
     check_secret_reuse,
     check_server_env,
 )
+from .checks.server_source import check_server_source, local_imports, parse_source
+from .checks.skill_content import (
+    check_content,
+    check_hook_commands,
+    extract_hook_commands,
+    parse_hook_document,
+)
 from .checks.telemetry import check_telemetry
 from .checks.token_store import check_token_store, decode_store
 from .checks.tool_integrity import check_tool_integrity
@@ -73,8 +84,16 @@ from .datapack import (
     load_local_datapack,
     store_is_writable_by_others,
 )
+from .discovery.agent_content import (
+    HOOKS_PLUGIN,
+    HOOKS_SETTINGS,
+    PLUGIN_MANIFEST,
+    ContentFile,
+    discover_agent_content,
+)
 from .discovery.live_tools import LiveManifest, capture_manifest, fingerprint, load_tools_json
 from .discovery.process_env import iter_agent_process_envs, looks_like_agent
+from .discovery.server_source import MAX_FILES_PER_SERVER, entry_scripts, sibling_module
 from .discovery.sockets import EnumerationResult, enumerate_listening
 from .discovery.stdio_sandbox import capture_sandboxed
 from .domain import Finding, Report, Server, ServerState
@@ -717,6 +736,133 @@ def _datapack_store_server(findings: Sequence[Finding], store_path: str) -> Serv
     )
 
 
+# Agent content and server source are text a person wrote. The per-file caps
+# are far beyond any real file and bound the regex and AST passes; the total
+# budget bounds a tree planted with many maximum-size files, so a hostile
+# repository cannot turn the scan into a long-running job.
+_MAX_CONTENT_BYTES = 256 * 1024
+_MAX_SOURCE_BYTES = 1024 * 1024
+_MAX_CONTENT_TOTAL_BYTES = 16 * 1024 * 1024
+
+
+def _read_bounded(path: Path, base: Path, max_bytes: int) -> tuple[str | None, str | None]:
+    """Read ``path`` (which must stay inside ``base``) as ``(text, failure)``."""
+    try:
+        return safe_read_text(path, root=base, max_bytes=max_bytes), None
+    except SafeReadError as exc:
+        return None, str(exc)
+
+
+def _findings_server(server_id: str, findings: Sequence[Finding]) -> Server:
+    return Server(
+        id=server_id,
+        bind_addr=None,
+        port=None,
+        pid=None,
+        proc_name=None,
+        state=ServerState.DECLARED,
+        running=False,
+        findings=tuple(findings),
+    )
+
+
+def _content_findings(item: ContentFile, text: str) -> tuple[list[Finding], str | None]:
+    """Findings for one agent-content file, plus a reason if it was only partly read."""
+    path = str(item.path)
+    if item.kind not in (HOOKS_SETTINGS, HOOKS_PLUGIN, PLUGIN_MANIFEST):
+        return check_content(path, text, item.kind), None
+    hooks, error = parse_hook_document(text, nested_key="hooks")
+    if error is not None:
+        return [], error
+    if hooks is None:
+        return [], None
+    commands, truncated = extract_hook_commands(hooks)
+    findings = check_hook_commands(path, [(command, None) for command in commands])
+    return findings, "hook declarations exceed the inspection cap" if truncated else None
+
+
+def _audit_agent_content(roots: Sequence[Path], user_claude_dir: Path | None) -> list[Server]:
+    """Check skills, agents, commands, plugins and hooks (R-SKILL-CONTENT; opt-in).
+
+    Read-only and static: files are read through ``io_safe`` (a symlink leaving
+    its ``.claude``/plugin directory, an oversized file or a non-regular file is
+    refused and reported) and nothing in them is executed or expanded. A file
+    with no finding is not surfaced; a file that could not be read or decoded,
+    and a walk that hit its cap, are reported as un-inspected.
+    """
+    files, truncated = discover_agent_content(roots, user_claude_dir)
+    servers: list[Server] = []
+    budget = _MAX_CONTENT_TOTAL_BYTES
+    for item in files:
+        if budget <= 0:
+            truncated = True
+            break
+        text, failure = _read_bounded(item.path, item.base, _MAX_CONTENT_BYTES)
+        if text is None:
+            servers.append(_config_failure_server(str(item.path), failure or "unreadable"))
+            continue
+        budget -= len(text)
+        findings, incomplete = _content_findings(item, text)
+        if findings:
+            servers.append(_findings_server(f"agent-content://{item.path}", findings))
+        if incomplete is not None:
+            servers.append(_config_failure_server(str(item.path), incomplete))
+    if truncated:
+        where = ", ".join(str(root) for root in roots) or "(no roots)"
+        servers.append(
+            _config_failure_server(
+                where, "agent-content inspection stopped at its directory/file/size cap"
+            )
+        )
+    return servers
+
+
+def _audit_server_sources(declared: Sequence[tuple[str, ServerDecl]]) -> list[Server]:
+    """Parse declared servers' local Python source for unsafe flows (R-SERVER-SOURCE).
+
+    For each server whose launch command names an existing ``.py`` file: that
+    file, plus same-directory modules it imports (transitively, capped per
+    server). Parse-only — never imported, never run. A file that cannot be read
+    or parsed, or that was only partly analysed, is reported as un-inspected.
+    """
+    servers: list[Server] = []
+    analysed: set[Path] = set()
+    for config_path, decl in declared:
+        queue = list(entry_scripts(decl, Path(config_path).parent))
+        taken = 0
+        while queue:
+            path = queue.pop(0)
+            if path in analysed:
+                continue
+            if taken >= MAX_FILES_PER_SERVER:
+                servers.append(
+                    _config_failure_server(
+                        str(path), f"server {decl.name!r} exceeds the per-server source file cap"
+                    )
+                )
+                break
+            analysed.add(path)
+            taken += 1
+            text, failure = _read_bounded(path, path.parent, _MAX_SOURCE_BYTES)
+            if text is None:
+                servers.append(_config_failure_server(str(path), failure or "unreadable"))
+                continue
+            tree, failure = parse_source(text)
+            if tree is None:
+                servers.append(_config_failure_server(str(path), failure or "unparseable"))
+                continue
+            findings, incomplete = check_server_source(str(path), tree)
+            if findings:
+                servers.append(_findings_server(f"server-source://{path}", findings))
+            if incomplete is not None:
+                servers.append(_config_failure_server(str(path), incomplete))
+            for name in local_imports(tree):
+                sibling = sibling_module(path.parent, name)
+                if sibling is not None and sibling not in analysed:
+                    queue.append(sibling)
+    return servers
+
+
 def scan(
     *,
     roots: Sequence[Path] | None = None,
@@ -729,6 +875,8 @@ def scan(
     inspect_process_env: bool = False,
     inspect_telemetry: bool = False,
     inspect_broker: bool = False,
+    inspect_skill_content: bool = False,
+    inspect_server_source: bool = False,
     inspect_live_tools: bool = False,
     live_tools_targets: Sequence[LiveTarget] = (),
     live_capture: LiveCapture | None = None,
@@ -767,6 +915,17 @@ def scan(
             Assessment-only: it reads the manifest and never writes, enforces, or
             contacts the broker. Default False reads nothing new and emits no
             broker findings.
+        inspect_skill_content: When True (opt-in), reads skills, agent and
+            command definitions, plugin manifests and hook declarations under
+            the roots and the user's ``.claude`` directory and checks them for
+            hidden characters, override/covert instructions, download-to-shell
+            constructs and unrestricted tool grants (R-SKILL-CONTENT). Read-only;
+            nothing is executed or expanded. Default False reads nothing new.
+        inspect_server_source: When True (opt-in), parses the Python source of
+            declared servers whose launch command names a local ``.py`` file and
+            reports tool parameters that reach a shell, ``eval``, an unconfined
+            file path or an unrestricted URL fetch (R-SERVER-SOURCE). Parse-only:
+            the source is never imported or run. Default False reads nothing new.
         inspect_live_tools: When True (opt-in), speaks MCP to loopback endpoints
             only — the explicit ``live_tools_targets`` plus, when sockets are
             enumerated, listening sockets whose process positively identifies as
@@ -821,6 +980,9 @@ def scan(
     # opt-in broker audit needs them — the trust-engine identity the manifest's
     # ``fronts`` list is joined against.
     broker_subjects: list[tuple[str, ServerDecl]] = []
+    # (config path, decl) for every declared server, collected only when the
+    # opt-in source audit needs to resolve launch commands to local files.
+    declared: list[tuple[str, ServerDecl]] = []
 
     # --- user-level (default) host configs ---
     for adapter in adapters:
@@ -840,6 +1002,8 @@ def scan(
             servers.extend(_audit_config(parsed, fetch, secret_catalog))
             if inspect_broker:
                 broker_subjects.extend((f"{parsed.path}#{d.name}", d) for d in parsed.servers)
+            if inspect_server_source:
+                declared.extend((parsed.path, d) for d in parsed.servers)
 
     # --- project-scoped host configs + .env ---
     for root in roots:
@@ -858,6 +1022,8 @@ def scan(
                 servers.extend(_audit_config(parsed, fetch, secret_catalog))
                 if inspect_broker:
                     broker_subjects.extend((f"{parsed.path}#{d.name}", d) for d in parsed.servers)
+                if inspect_server_source:
+                    declared.extend((parsed.path, d) for d in parsed.servers)
         env_path = root / ".env"
         raw, failure = _read_config_or_failure(env_path)
         if failure is not None:
@@ -886,6 +1052,15 @@ def scan(
     # --- Agent Trust Broker posture / governance (opt-in; zero new reads by default) ---
     if inspect_broker:
         servers.extend(_audit_broker(broker_subjects, system, env))
+
+    # --- skills, agents, commands, plugins, hooks (opt-in; zero new reads by default) ---
+    if inspect_skill_content:
+        user_claude = claude_user_dir(system, env)
+        servers.extend(_audit_agent_content(roots, Path(str(user_claude)) if user_claude else None))
+
+    # --- local Python server source (opt-in; parse-only, zero new reads by default) ---
+    if inspect_server_source:
+        servers.extend(_audit_server_sources(declared))
 
     # --- running-server discovery + exposure ---
     result: EnumerationResult | None = enumerate_listening() if enumerate_sockets else None

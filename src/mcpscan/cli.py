@@ -182,6 +182,32 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--inspect-skill-content",
+        action="store_true",
+        help=(
+            "Read skills (SKILL.md), agent and slash-command definitions, plugin "
+            "manifests and hook declarations under each --root and your user "
+            ".claude directory, and check them for hidden Unicode, instructions "
+            "to override prior instructions or act covertly, download-piped-to-"
+            "shell constructs, unrestricted allowed-tools grants and risky hook "
+            "commands. Static and read-only: nothing is executed or expanded. "
+            "Off by default (reads nothing extra)."
+        ),
+    )
+    parser.add_argument(
+        "--inspect-server-source",
+        action="store_true",
+        help=(
+            "Parse the Python source of declared MCP servers whose launch "
+            "command names a local .py file (plus same-directory modules it "
+            "imports) and report tool parameters that reach a shell, eval/exec, "
+            "an unconfined file path or an unrestricted URL fetch within the "
+            "same function. Parse-only: source is never imported or run. "
+            "Servers launched via -m, npx/uvx, containers or other languages "
+            "are not covered. Off by default (reads nothing extra)."
+        ),
+    )
+    parser.add_argument(
         "--inspect-live-tools",
         action="store_true",
         help=(
@@ -1305,6 +1331,21 @@ def _run_scan(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
+    if args.inspect_skill_content:
+        print(
+            "note: --inspect-skill-content reads skill, agent, command, plugin "
+            "and hook files under the roots and your .claude directory; nothing "
+            "in them is executed.",
+            file=sys.stderr,
+        )
+    if args.inspect_server_source:
+        print(
+            "note: --inspect-server-source parses local Python server source "
+            "without importing or running it; servers not launched from a local "
+            ".py file are not covered.",
+            file=sys.stderr,
+        )
+
     if args.inspect_live_tools:
         _disclose_live_tools(args)
 
@@ -1315,6 +1356,8 @@ def _run_scan(args: argparse.Namespace) -> int:
         inspect_process_env=args.inspect_process_env,
         inspect_telemetry=args.inspect_telemetry,
         inspect_broker=args.inspect_broker,
+        inspect_skill_content=args.inspect_skill_content,
+        inspect_server_source=args.inspect_server_source,
         inspect_live_tools=args.inspect_live_tools,
         live_tools_targets=tuple(args.live_tools_target),
         stdio_targets=tuple(args.spawn_stdio),

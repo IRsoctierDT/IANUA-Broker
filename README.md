@@ -106,6 +106,8 @@ mcpscan scan --inspect-token-stores   # opt-in: OAuth/session tokens at rest
 mcpscan scan --inspect-process-env    # opt-in: secrets in running agent processes
 mcpscan scan --inspect-telemetry      # opt-in: agent-host logging health
 mcpscan scan --inspect-broker         # opt-in: is privileged tool access fronted by a trust broker?
+mcpscan scan --inspect-skill-content  # opt-in (unreleased): static checks of skills, agents, commands, hooks
+mcpscan scan --inspect-server-source  # opt-in (unreleased): ast checks of local Python MCP server source
 mcpscan scan --inspect-live-tools --live-tools-target 127.0.0.1:8765/mcp  # opt-in: live tool manifest
 mcpscan scan --inspect-live-tools --spawn-stdio notes=IMAGE@sha256:…  # opt-in: stdio server in a sandbox
 mcpscan scan --tools-json vendor=tools.json  # offline: check a saved tools/list (no connection)
@@ -158,6 +160,8 @@ always matches `mcpscan --help`; CI fails if it drifts.
 | `--inspect-process-env` | Read the environment blocks of your own running agent/MCP processes to detect plaintext secrets. Values are redacted to a fingerprint at detection, never stored or printed. Only your own processes are readable. Off by default (enumerates no processes). |
 | `--inspect-telemetry` | Read the metadata (existence, permissions, last-modified time) of discovered hosts' agent/MCP log surfaces to grade logging health: absent/empty logging, group/world-readable logs, or long-stale logs. Only log metadata is read, never log contents. Off by default (reads nothing extra). |
 | `--inspect-broker` | Read the documented Agent Trust Broker manifest (broker.json) and grade whether privileged servers are fronted by a sound broker (present, least-privilege allowlist, signed tool manifests, audit log on). Assessment-only: reads the manifest, never writes or contacts the broker. The manifest holds no secrets. Off by default (reads nothing extra). |
+| `--inspect-skill-content` | Read skills (SKILL.md), agent and slash-command definitions, plugin manifests and hook declarations under each --root and your user .claude directory, and check them for hidden Unicode, instructions to override prior instructions or act covertly, download-piped-to-shell constructs, unrestricted allowed-tools grants and risky hook commands. Static and read-only: nothing is executed or expanded. Off by default (reads nothing extra). |
+| `--inspect-server-source` | Parse the Python source of declared MCP servers whose launch command names a local .py file (plus same-directory modules it imports) and report tool parameters that reach a shell, eval/exec, an unconfined file path or an unrestricted URL fetch within the same function. Parse-only: source is never imported or run. Servers launched via -m, npx/uvx, containers or other languages are not covered. Off by default (reads nothing extra). |
 | `--inspect-live-tools` | Opt-in: speak MCP (initialize + tools/list) to loopback endpoints only and check the tool names, descriptions, schemas and annotations the server actually advertises. Targets: every --live-tools-target, plus listening sockets owned by a positively identified agent/MCP process. No credentials, no proxy, no redirects, no LAN/WAN. With baseline/diff the manifest digest is fingerprinted, so a changed tool is drift. |
 | `--import-mcp-lock PATH` | With 'baseline': also pin every approved tool from an mcpseal .mcp-lock.json (server NAME becomes stdio://NAME, matching --spawn-stdio NAME=...). Only digests are imported, never the plaintext descriptions the lockfile stores. Unknown lockfile versions are refused. |
 | `--spawn-stdio NAME=IMAGE@sha256:DIGEST` | Inspect a stdio-only MCP server with --inspect-live-tools by running its operator-supplied container image (pinned by digest; never pulled) in the ADR-18 sandbox: no network, read-only root, no host env or mounts, CPU/memory/process limits. RUNS THE SERVER'S CODE inside the container. Repeatable. Fails closed without podman/docker. |
@@ -551,6 +555,8 @@ from that same data file, so a new check appears here the moment it ships.
 | `CRED-REUSE` | T1078, T1552.001 | AML.T0055 | — | GOVERN | Control 6 |
 | `DATAPACK-STORE-PERMS` | T1562, T1195.002 | — | — | GOVERN | Control 4 |
 | `EXPOSE-BIND` | T1190 | AML.T0049 | — | MANAGE | Control 4 |
+| `HOOK-CREDENTIAL-PATH` | T1552.001 | AML.T0055 | — | MANAGE | Control 3 |
+| `HOOK-REMOTE-EXEC` | T1059, T1105 | — | LLM03 | MANAGE | — |
 | `LAN-EXPOSED` | T1190 | AML.T0049 | — | MANAGE | Control 4 |
 | `LISTENER-OBSERVED` | T1046 | — | — | MAP | Control 4 |
 | `LIVE-TOOL-CROSS-TOOL-DIRECTIVE` | T1656 | AML.T0051 | LLM01 | MANAGE | Control 16 |
@@ -567,6 +573,14 @@ from that same data file, so a new check appears here the moment it ships.
 | `SCOPE-DANGEROUS-ALLOW` | T1059 | — | LLM06 | MANAGE | Control 6 |
 | `SCOPE-DANGEROUS-AUTOAPPROVE` | T1059 | — | LLM06 | MANAGE | Control 6 |
 | `SCOPE-WILDCARD` | T1548 | — | LLM06 | MANAGE | Control 6 |
+| `SKILL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MANAGE | Control 16 |
+| `SKILL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MANAGE | Control 16 |
+| `SKILL-REMOTE-EXEC` | T1059, T1105 | — | LLM03 | MANAGE | — |
+| `SKILL-TOOLS-UNRESTRICTED` | T1059 | — | LLM06 | MANAGE | Control 6 |
+| `SRC-CODE-EVAL` | T1059 | — | LLM05 | MANAGE | Control 16 |
+| `SRC-PATH-UNCONFINED` | T1005 | — | LLM06 | MANAGE | Control 16 |
+| `SRC-SHELL-EXEC` | T1059 | — | LLM05 | MANAGE | Control 16 |
+| `SRC-SSRF-FETCH` | T1090 | — | LLM06 | MANAGE | Control 16 |
 | `TELEMETRY-ABSENT` | T1562.003 | — | — | MANAGE | Control 8 |
 | `TELEMETRY-PERMS` | T1562.003 | — | — | GOVERN | Control 8, Control 3 |
 | `TELEMETRY-STALE` | T1562.003 | — | — | MANAGE | Control 8 |
@@ -663,7 +677,7 @@ model: [`docs/proposals/LAN_SCANNING.md`](https://github.com/IRsoctierDT/IANUA-B
 <!-- END GENERATED: release -->
 
 **Released on [PyPI](https://pypi.org/project/ianua-broker/)** as `ianua-broker`
-(the `mcpscan` command) — stable and production-ready, behind a green CI gate
+(the `mcpscan` command), behind a CI gate
 (ruff, mypy --strict, bandit, pytest with a 90% branch-coverage floor, on
 macOS/Linux/Windows × Python 3.11–3.13), with SBOM + checksums on every release.
 It ships **seven** host adapters (Claude, Cursor, Windsurf, Cline, VS Code, Zed,

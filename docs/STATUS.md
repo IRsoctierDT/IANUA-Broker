@@ -4,12 +4,31 @@ Human-readable view of [`STATUS.yaml`](./STATUS.yaml) (the source of truth). Kee
 the two in sync when a ticket changes state. Tickets and acceptance criteria are
 defined in [`BACKLOG.md`](./BACKLOG.md); requirements in [`SPEC.md`](./SPEC.md).
 
-- **Updated:** 2026-10-23 (Sprint 6 — public release posture; product
-  surface through v1.11.0)
+- **Updated:** 2026-12-08
 - **Released:** 1.11.7 (`ianua-broker` on PyPI) <!-- x-release-please-version -->
-- **Test coverage:** 95.96% combined statement + branch coverage — `branch =
+- **Test coverage:** 96.40% combined statement + branch coverage — `branch =
   true`, so this is the combined measure, not line coverage alone (gate:
-  `fail_under = 90` in `pyproject.toml`)
+  `fail_under = 90` in `pyproject.toml`). Measured on this tree on Linux,
+  Python 3.13: 2158 passed, 4 skipped (3 need a non-root user, 1 needs a
+  container runtime). CI runs the full OS × Python matrix; its figure can differ
+  by OS-specific branches.
+
+## Where things stand (2026-12-08)
+
+Facts only; each line is checkable against the repo, PyPI or GitHub.
+
+- **Last release:** 1.11.7 on 2026-11-05 (a bug fix). The last feature release
+  was 1.11.0 on 2026-10-10. Commits on `main` since 1.11.7 are CI maintenance
+  and dependency bumps — no product change.
+- **Built but not released:** Sprint 7 (skill-content and server-source
+  checks). They exist in the source tree with tests; they are in no PyPI
+  release until release-please cuts one.
+- **Open tickets:** T-402 (the dogfood run on a physical lab has not been
+  done) and T-601 (a GitHub setting this repo cannot verify).
+- **Not started:** `R-EXTRAS-SPLIT`, `R-NAME-CLARITY`. `R-ATB-TIP-EXPORT` is
+  work in the agent-trust-broker repository, not this one.
+- **Adoption:** not measured by this tracker. "Done" below means implemented
+  and tested here; it says nothing about external use.
 
 **Status legend**
 
@@ -31,6 +50,7 @@ defined in [`BACKLOG.md`](./BACKLOG.md); requirements in [`SPEC.md`](./SPEC.md).
 | 4 | Online enrichment, integration & hardening | 🔄 in progress (T-402 🟡, T-407 ✅) |
 | 5 | Live tool surface: manifests, poisoning, drift | ✅ done |
 | 6 | Public release posture: scanning, dogfood, docs site | 🔄 in progress (T-601 🟡) |
+| 7 | Agent content & server source checks | ✅ done — unreleased |
 
 ## Sprint 1 — Foundations & data model
 
@@ -162,3 +182,32 @@ blocked while it was private.
 > `classify_reachability()` returns `private_lan`/HIGH exactly as for an RFC
 > 1918 address and `lan/scope.py` accepts the target, leaving every expected
 > finding in the runbook correct verbatim.
+
+## Sprint 7 — Agent content & server source checks
+
+Two opt-in inspections, both static and read-only, off by default. **Unreleased:**
+in the source tree, in no PyPI release yet.
+
+| Ticket | Title | Owner | Status | Release | Evidence |
+|---|---|---|---|---|---|
+| T-701 | Static checks over skills, agents, commands, plugins and hooks | SEC/BE | ✅ | unreleased | `checks/skill_content.py`, `discovery/agent_content.py`, `tests/test_checks_skill_content.py`, `tests/test_agent_content_discovery.py`, `tests/test_engine_content_source.py` |
+| T-702 | Source checks of local Python MCP servers | SEC/BE | ✅ | unreleased | `checks/server_source.py`, `discovery/server_source.py`, `tests/test_checks_server_source.py`, `tests/test_engine_content_source.py` |
+
+> **T-701 note:** `--inspect-skill-content` emits six check ids
+> (`SKILL-HIDDEN-UNICODE`, `SKILL-INJECTION-TEXT`, `SKILL-REMOTE-EXEC`,
+> `SKILL-TOOLS-UNRESTRICTED`, `HOOK-REMOTE-EXEC`, `HOOK-CREDENTIAL-PATH`). It
+> covers the Claude Code layout only (`.claude/` and plugin roots); other
+> hosts' rule and skill files are not read. It matches fixed shapes — it does
+> not judge whether instructions are sensible, and a clean result is not a
+> safety verdict. Checked once by hand against 367 installed skill, agent and
+> command files: 5 hits, all accurate (4 unrestricted `Bash` grants, 1
+> pipe-to-shell install); three false positives found in that pass were fixed
+> and are regression tests. That is one machine's sample, not a benchmark.
+> **T-702 note:** `--inspect-server-source` emits four check ids
+> (`SRC-SHELL-EXEC`, `SRC-CODE-EVAL`, `SRC-PATH-UNCONFINED`, `SRC-SSRF-FETCH`).
+> Python only, and only servers whose launch command names a local `.py` file;
+> `python -m`, `npx`/`uvx`, containers and other languages are out of scope and
+> produce no finding. The analysis is per function: a parameter handed to a
+> helper is treated as checked, so laundering through a helper is missed by
+> design. No recall or precision figure exists — it has not been measured
+> against a labelled corpus of real servers.
