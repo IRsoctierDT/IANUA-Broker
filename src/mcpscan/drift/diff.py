@@ -143,7 +143,7 @@ def _finding_cause(fact: PostureFact) -> DriftCause:
         return DriftCause.PROVENANCE_DRIFT
     if detail.get("dimension") == "exposure" or finding_id.startswith(("EXP-", "EXPOSE-")):
         return DriftCause.EXPOSURE_DRIFT
-    if finding_id.startswith(("CRED-", "SCOPE-")):
+    if finding_id.startswith(("CRED-", "SCOPE-", "LP-")):
         return DriftCause.CONFIG_DRIFT
     return DriftCause.OTHER
 

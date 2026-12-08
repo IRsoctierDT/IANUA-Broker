@@ -38,6 +38,7 @@ from .checks.broker import (
 from .checks.config_health import check_config_readable
 from .checks.datapack_health import check_datapack_store
 from .checks.exposure import ListenerIdentity, check_socket_exposure
+from .checks.least_privilege import analyze_least_privilege
 from .checks.live_tools import check_cross_server_shadowing, check_live_manifest
 from .checks.pinning import (
     PackageSpec,
@@ -821,6 +822,9 @@ def scan(
     # opt-in broker audit needs them — the trust-engine identity the manifest's
     # ``fronts`` list is joined against.
     broker_subjects: list[tuple[str, ServerDecl]] = []
+    # Every successfully parsed config, kept for the least-privilege join of
+    # auto-approval grants against captured tool lists (no extra reads).
+    parsed_configs: list[ParsedConfig] = []
 
     # --- user-level (default) host configs ---
     for adapter in adapters:
@@ -838,6 +842,7 @@ def scan(
                 servers.append(_config_failure_server(parsed.path, parsed.parse_error))
                 continue
             servers.extend(_audit_config(parsed, fetch, secret_catalog))
+            parsed_configs.append(parsed)
             if inspect_broker:
                 broker_subjects.extend((f"{parsed.path}#{d.name}", d) for d in parsed.servers)
 
@@ -856,6 +861,7 @@ def scan(
                     servers.append(_config_failure_server(parsed.path, parsed.parse_error))
                     continue
                 servers.extend(_audit_config(parsed, fetch, secret_catalog))
+                parsed_configs.append(parsed)
                 if inspect_broker:
                     broker_subjects.extend((f"{parsed.path}#{d.name}", d) for d in parsed.servers)
         env_path = root / ".env"
@@ -939,7 +945,7 @@ def scan(
         for name, path in sorted(set(tools_json_targets))
     ]
     if live:
-        servers.extend(_audit_live_tools(live))
+        servers.extend(_audit_live_tools(live, _least_privilege_findings(live, parsed_configs)))
 
     return _assemble_report(servers, online=online)
 
@@ -969,8 +975,36 @@ def _live_targets_from_sockets(
     return targets
 
 
+_NAMED_MANIFEST_SCHEMES = ("stdio://", "tools-json://")
+
+
+def _least_privilege_findings(
+    captured: Sequence[tuple[str, str | None, int | None, LiveManifest]],
+    configs: Sequence[ParsedConfig],
+) -> dict[str, list[Finding]]:
+    """Least-privilege findings per live server id (``checks.least_privilege``).
+
+    Only a manifest the operator captured **by server name** (``--spawn-stdio
+    NAME=…`` / ``--tools-json NAME=…``) is joined to the grants for that name. A
+    loopback ``live://host:port`` capture has no declared name to join on, so it
+    is not analysed rather than guessed at.
+    """
+    named = [
+        (server_id, server_id.split("://", 1)[1], manifest)
+        for server_id, _host, _port, manifest in captured
+        if server_id.startswith(_NAMED_MANIFEST_SCHEMES)
+    ]
+    analyses = analyze_least_privilege(configs, [(name, m) for _id, name, m in named])
+    return {
+        server_id: list(analysis.findings)
+        for (server_id, _name, _m), analysis in zip(named, analyses, strict=True)
+        if analysis.findings
+    }
+
+
 def _audit_live_tools(
     captured: Sequence[tuple[str, str | None, int | None, LiveManifest]],
+    extra: Mapping[str, Sequence[Finding]] | None = None,
 ) -> list[Server]:
     """Check each captured manifest (HTTP or sandboxed stdio); one Server each.
 
@@ -982,6 +1016,7 @@ def _audit_live_tools(
     servers: list[Server] = []
     for server_id, host, port, manifest in captured:
         findings = check_live_manifest(manifest) + shadowing.get(manifest.url, [])
+        findings += list((extra or {}).get(server_id, ()))
         servers.append(
             Server(
                 id=server_id,
