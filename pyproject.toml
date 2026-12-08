@@ -107,7 +107,7 @@ addopts = "--strict-markers"
 
 # Coverage gate (T-404 / SPEC §14: "coverage gate met"). Branch-aware so a
 # half-tested condition can't pass as covered. Applied to every coverage run,
-# local and CI, from one source. Floor below the current ~98% so coverage can't
+# local and CI, from one source. Floor below the current ~96% so coverage can't
 # silently regress, with headroom for OS-specific branches that only execute on
 # one leg of the CI matrix.
 [tool.coverage.run]

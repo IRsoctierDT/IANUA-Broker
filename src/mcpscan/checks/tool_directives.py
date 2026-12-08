@@ -86,3 +86,12 @@ def cross_tool_directive(text: str) -> str | None:
         if pattern.search(text):
             return label
     return None
+
+
+def names_credential_path(text: str) -> bool:
+    """True when ``text`` names a credential or secret file path.
+
+    The first catalog entry on its own, for callers (hook commands) where a
+    credential path is the whole signal rather than one directive among several.
+    """
+    return _DIRECTIVES[0][0].search(text) is not None

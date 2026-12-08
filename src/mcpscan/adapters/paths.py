@@ -27,6 +27,16 @@ def _home(system: str, env: Mapping[str, str]) -> PurePath | None:
     return PurePosixPath(home) if home else None
 
 
+def claude_user_dir(system: str, env: Mapping[str, str]) -> PurePath | None:
+    """The user-level ``.claude`` directory (skills, agents, commands, plugins).
+
+    The same location on every OS: ``~/.claude`` (``%USERPROFILE%\\.claude`` on
+    Windows). None when no home directory can be derived from ``env``.
+    """
+    home = _home(system, env)
+    return home / ".claude" if home is not None else None
+
+
 def claude_config_candidates(
     system: str,
     env: Mapping[str, str],
