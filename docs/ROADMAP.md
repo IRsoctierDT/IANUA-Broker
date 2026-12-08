@@ -42,6 +42,21 @@ stdlib, offline by default, deterministic, and fail-closed.
 | `R-EXTRAS-SPLIT` | P2 | Optional extras: `graph`, `lan` install profiles |
 | `R-NAME-CLARITY` | P2 | README hierarchy: scanner vs Agent Trust Broker |
 
+## Direction: governance layer (Option B)
+
+Scope, gap analysis and what is deliberately excluded:
+[`proposals/GOVERNANCE_LAYER.md`](proposals/GOVERNANCE_LAYER.md); decision
+record ADR-19.
+
+| ID | Pri | MVP |
+|---|---|---|
+| `R-GOV-HISTORY` | P1 — **landed** | `mcpscan history --record PATH` / `--store PATH`: opt-in, operator-named, hash-chained store of dated snapshots; first/last seen per asset, server, tool and finding; verified in full and fail-closed on every use (ADR-19) |
+| `R-GOV-HISTORY-DRIFT` | P1 — **landed** | `history --from N --to M` and drift-on-record, reusing `drift.diff` unchanged; `--fail-on-regression` |
+| `R-GOV-LEAST-PRIVILEGE` | P1 — **landed** | `LP-AUTOAPPROVE-DESTRUCTIVE` / `LP-AUTOAPPROVE-WRITE` / `LP-GRANT-UNUSED`: auto-approval grants joined to a named tool list's own annotations; least-privilege section in `trust --tools-json` |
+| `R-GOV-HISTORY-SIGN` | P2 | Verify a detached signature over the history store, reusing the baseline channel under its own namespace |
+| `R-GOV-SCHEDULE-RECORD` | P2 | `schedule` units that run `history --record` |
+| `R-GOV-ATB-CHAIN-CONTRACT` | blocked | IANUA / ATB audit-chain contract (other repositories). Needs owner decisions: `chain_checkpoint` after log rotation; audit-first vs direct patches |
+
 ## Fenced
 
 - Merging mcpscan with ATB runtime (ADR-17)
