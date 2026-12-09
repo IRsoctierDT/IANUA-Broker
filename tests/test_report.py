@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -249,6 +250,58 @@ def test_html_console_states_whether_the_scan_went_online() -> None:
     )
     assert "online enrichment used" in online
     assert "offline · zero egress" not in online
+
+
+def test_html_console_cites_frameworks_per_finding() -> None:
+    """The report carries the atlas's citations, exactly as the table has them."""
+    from mcpscan.atlas import framework_label, refs_for
+
+    html = render_html(_two_server_report(), RenderOptions(home="/home/jane"))
+    assert "Framework citations" in html
+    for check_id in ("CRED-PLAINTEXT", "PIN-UNPINNED"):
+        refs = refs_for(check_id)
+        assert refs, f"fixture check {check_id} is expected to be mapped"
+        for ref in refs:
+            assert f"{escape(ref.ref)} - {escape(ref.title)}" in html
+            assert escape(framework_label(ref.framework)) in html
+    # "MITRE ATT&CK" must reach the page escaped, never as a bare ampersand.
+    assert "ATT&amp;CK" in html
+    assert "ATT&CK" not in html
+
+
+def test_html_console_says_when_a_check_has_no_framework_mapping() -> None:
+    base = _report()
+    finding = base.servers[0].findings[0]
+    unmapped = Finding(
+        id="NOT-A-MAPPED-CHECK",
+        dimension=finding.dimension,
+        severity=Severity.LOW,
+        title="A check the atlas does not know",
+        location=finding.location,
+        remediation=finding.remediation,
+        rationale=finding.rationale,
+    )
+    server = base.servers[0]
+    report = Report(
+        schema_version=base.schema_version,
+        servers=(
+            Server(
+                id=server.id,
+                bind_addr=None,
+                port=None,
+                pid=None,
+                proc_name=None,
+                state=server.state,
+                running=False,
+                findings=(unmapped,),
+            ),
+        ),
+        overall_grade="A",
+        dimension_grades=base.dimension_grades,
+    )
+    html = render_html(report)
+    assert "no framework mapping" in html
+    assert '<ul class="refs">' not in html
 
 
 def test_html_console_ships_no_script_and_no_link() -> None:

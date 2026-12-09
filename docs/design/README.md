@@ -40,7 +40,7 @@ it are deliberately not carried over:
 | Affected server: declared / running, bind address | `Server` | Implemented, as chips on each server |
 | Per-server matrix | `Server.findings` by `Dimension` | Implemented as "Servers by dimension". This is finding counts, **not** the mockup's trust factors |
 | Trust per agent: secret, privilege, auto-approve, provenance, score, risk relationships | `mcpscan.trust` | Not in `--html` yet |
-| Framework citations per finding | `mcpscan.atlas` | Not in `--html` yet |
+| Framework citations per finding | `mcpscan.atlas` | Implemented: each finding lists the atlas's citations, or says it has none |
 | Drift vs baseline | `mcpscan.drift` | Not in `--html` yet |
 | AI asset inventory | `mcpscan.inventory` | Not in `--html` yet |
 | Host adapters audited | `mcpscan.adapters` | Not in `--html` yet |

@@ -9,7 +9,7 @@ makes zero network calls (ADR-8, NFR-SEC1). Semantic markup + AA-contrast colors
 
 The layout follows the console reference in ``docs/design/``: a posture tile per
 dimension, a findings strip, a server-by-dimension matrix, then each server's
-findings in full. Every figure on the page is derived from the ``Report`` being
+findings in full, each with the framework citations ``mcpscan atlas`` gives it. Every figure on the page is derived from the ``Report`` being
 rendered; nothing is remembered between scans, so the reference design's trend
 lines and "first seen" ages are deliberately absent rather than invented.
 """
@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from html import escape
 
+from ..atlas.model import framework_label, refs_for
 from ..domain import Dimension, Finding, Report, Server, Severity
 from . import SEVERITY_ORDER, RenderOptions, inert_text
 from .common import acceptance_str, location_str, ordered_findings, secret_str, server_grade
@@ -110,6 +111,10 @@ td.none { color: #9aa4af; }
 .meta { margin: .15rem 0; }
 .meta code { background: #0f141b; border: 1px solid #2b3440; padding: .05rem .3rem;
              border-radius: .25rem; word-break: break-all; }
+.refs { list-style: none; margin: .15rem 0 0; padding: 0; }
+.refs li { margin: .15rem 0; }
+.refs .fw { color: #9aa4af; }
+.unmapped { color: #9aa4af; }
 .empty { color: #56d364; font-weight: 600; }
 footer { margin-top: 1.2rem; color: #9aa4af; font-size: .8rem; }
 @media print {
@@ -117,7 +122,7 @@ footer { margin-top: 1.2rem; color: #9aa4af; font-size: .8rem; }
   body { background: #fff; color: #111; }
   .bar, .tile, .panel, .card, .meta code { background: #fff; border-color: #bbb; }
   .crumb, .label, .tile .sub, .panel > h2, .card .top, .card .where, thead th,
-  td.none, footer { color: #444; }
+  td.none, footer, .refs .fw, .unmapped { color: #444; }
   .server > h2 { color: #111; }
   .empty { color: #1b7a3d; }
   .chip, .chip-ok, .chip-warn { color: #111; border-color: #777; }
@@ -267,6 +272,25 @@ def _server_facts(server: Server) -> str:
     return f'<div class="facts">{"".join(chips)}</div>'
 
 
+def _citations(finding: Finding) -> str:
+    """The frameworks this check id maps to, from the atlas's static table.
+
+    The table cites a framework only where the match is direct, so a check may
+    have no entry; that is said outright rather than left as an empty block a
+    reader could take for a rendering fault.
+    """
+    label = '<div class="label">Framework citations · mcpscan atlas</div>'
+    refs = refs_for(finding.id)
+    if not refs:
+        return f'{label}<div class="meta unmapped">no framework mapping</div>'
+    items = "".join(
+        f'<li><span class="fw">{escape(framework_label(ref.framework))}</span> '
+        f"{escape(ref.ref)} - {escape(ref.title)}</li>"
+        for ref in refs
+    )
+    return f'{label}<ul class="refs">{items}</ul>'
+
+
 def _finding_detail(finding: Finding, opts: RenderOptions) -> str:
     sev = finding.severity.value
     left = [
@@ -283,6 +307,7 @@ def _finding_detail(finding: Finding, opts: RenderOptions) -> str:
     ]
     if finding.acceptance is not None:
         right.append(f'<div class="meta">accept: {_safe(acceptance_str(finding.acceptance))}</div>')
+    right.append(_citations(finding))
     return (
         '<div class="finding">'
         f'<div><span class="sev sev-{sev}">{escape(sev)}</span> '
