@@ -115,6 +115,7 @@ code unit-testable without touching the filesystem or sockets.
 | **No file mutation** | No write API in `adapters`/`checks`; only `report` writes, only to the user-named path, `0600` | ADR-5, FR-R6 |
 | **Bounded, safe reads** | all file reads go through `io_safe` (size cap, no external symlink, perms-aware) | NFR-SEC3, NFR-S3 |
 | **Self-consistency** | no listening socket opened anywhere; no secret in repo (CI secret-scan) | NFR-SEC4 |
+| **State only when named** | `history` is the one stateful surface: a hash-chained store at an operator-named path, verified in full before use, written `0600` and atomically by `report/writer.py`; no default location (see `history/`) | ADR-13 as amended by ADR-19 |
 
 ## 5. Domain model (pure, frozen)
 

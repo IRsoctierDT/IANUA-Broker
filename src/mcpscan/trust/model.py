@@ -16,8 +16,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import TYPE_CHECKING
 
-TRUST_SCHEMA_VERSION = "1.0"
+if TYPE_CHECKING:
+    from ..checks.least_privilege import ServerGrantAnalysis
+
+# 1.1: the report gained ``least_privilege`` (auto-approval grants measured
+# against operator-supplied tool lists; empty unless ``--tools-json`` is given).
+TRUST_SCHEMA_VERSION = "1.1"
 
 
 class TrustFactor(Enum):
@@ -83,6 +89,15 @@ class TrustReport:
     schema_version: str
     profiles: tuple[TrustProfile, ...] = field(default_factory=tuple)
     overall_grade: str = "A"
+    # One entry per ``--tools-json NAME=PATH`` manifest: which auto-approval
+    # grants reach that server's tools, by the effect each tool declares. It is
+    # evidence beside the Trust Score, not an input to it.
+    least_privilege: tuple[ServerGrantAnalysis, ...] = ()
+
+    @property
+    def unanalysed(self) -> tuple[ServerGrantAnalysis, ...]:
+        """Manifests that could not be used; nothing may be concluded from them."""
+        return tuple(a for a in self.least_privilege if not a.analysed)
 
     @property
     def risky(self) -> tuple[TrustProfile, ...]:

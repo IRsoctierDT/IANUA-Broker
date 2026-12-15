@@ -22,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from ..adapters.base import ParsedConfig, ServerDecl
+from ..checks.least_privilege import ServerGrantAnalysis
 from ..checks.pinning import check_server_pinning
 from ..checks.secrets import check_server_env
 from ..checks.tool_scope import has_broad_wildcard, is_dangerous_tool
@@ -369,10 +370,21 @@ def apply_shared_credentials(
     return updated
 
 
-def build_trust_report(profiles: list[TrustProfile]) -> TrustReport:
-    """Assemble profiles into a report, grading overall by the worst subject."""
+def build_trust_report(
+    profiles: list[TrustProfile],
+    least_privilege: Sequence[ServerGrantAnalysis] = (),
+) -> TrustReport:
+    """Assemble profiles into a report, grading overall by the worst subject.
+
+    ``least_privilege`` analyses are carried through unchanged: they do not move
+    a score or a grade, because the grants they measure are already billed by
+    the AUTONOMY and TOOL_PRIVILEGE factors.
+    """
     ordered = sorted(profiles, key=lambda p: (p.score, p.subject))
     overall = worst_grade([p.grade for p in ordered]) if ordered else "A"
     return TrustReport(
-        schema_version=TRUST_SCHEMA_VERSION, profiles=tuple(ordered), overall_grade=overall
+        schema_version=TRUST_SCHEMA_VERSION,
+        profiles=tuple(ordered),
+        overall_grade=overall,
+        least_privilege=tuple(sorted(least_privilege, key=lambda a: a.server_name)),
     )

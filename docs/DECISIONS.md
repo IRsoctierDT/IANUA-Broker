@@ -209,3 +209,52 @@ unless noted. These are inputs the Principal Architect validates before Sprint 1
   path. The sandbox is assessment-only and never proxies or intercepts calls
   (ADR-17).
 
+### ADR-19 — Opt-in posture history: state only at an operator-named path
+- **Context:** ADR-13 made the tool fully stateless and deferred trend/drift.
+  Drift since landed as `baseline` / `diff` — still stateless, because the
+  operator names the one file written. The governance layer
+  ([`docs/proposals/GOVERNANCE_LAYER.md`](proposals/GOVERNANCE_LAYER.md)) needs
+  a *series* of observations: when an asset was first and last seen, and drift
+  between any two past points.
+- **Options:** (a) stay stateless and have operators keep dated baseline files
+  by hand; (b) a default per-user store (`~/.local/state/…`) that `scan`
+  appends to; (c) an opt-in store at a path the operator names on each command.
+- **Decision:** (c). This **narrowly amends ADR-13**; it does not replace it.
+  ADR-13 remains the default behaviour of every command. `mcpscan history` may
+  keep state under these conditions, all of them required:
+  1. **Named, never default.** A store exists only at the path given to
+     `--record` / `--store`. There is no default location, no environment
+     variable, and no other command records as a side effect.
+  2. **No secrets.** An entry is a drift `Snapshot` — the same facts a baseline
+     holds: ids, severities, digests, locations. The domain model has no field
+     that can carry a raw secret (ARCHITECTURE R1), and the store adds none.
+  3. **Owner-only and atomic.** Written `0600` through `report/writer.py`
+     (`replace_private`): an exclusively created sibling file, flushed, then
+     renamed over the store. The sibling also serialises writers.
+  4. **Bounded.** At most 366 entries, 16 MiB, 20 000 facts per entry and 4 096
+     characters per string. A store at a bound is refused, not pruned.
+  5. **Append-only under a hash chain.** Each entry's SHA-256 covers its
+     sequence number, timestamp, facts (including summaries) and the previous
+     entry's hash; the first entry chains to a hash of the schema version and
+     scope.
+  6. **Fail closed.** A store that is unreadable, oversized, a symlink, of an
+     unsupported schema version, malformed in any way, or that fails
+     verification is a typed error and exit code 2 — never a partial view,
+     never repaired, never reset or overwritten.
+  7. **Schema-versioned.** `schema_version` is checked before anything else.
+- **What the chain does and does not prove:** it detects edits, removal,
+  reordering and truncation inside the file. It is unkeyed, so it cannot detect
+  a consistent whole-file rewrite or a rollback to an earlier, shorter store.
+  That needs an anchor outside the file: `--record` prints the head hash and
+  `--expect-head` refuses a store whose head differs. This is the same honest
+  split as the baseline's digest versus its optional signature.
+- **Why not (a):** it is what operators would do anyway, with no integrity
+  between files and no first/last-seen view. **Why not (b):** a default store
+  is sensitive data at rest that the user never asked for — the exact footprint
+  ADR-13 exists to avoid — and it would make a plain `scan` write.
+- **Consequence:** `src/mcpscan/history/` (pure `store` / `timeline`, I/O in
+  `io`); the clock is read once in the CLI and passed in; history drift reuses
+  `drift.diff.diff_snapshots` rather than a second differ. A test asserts a
+  default `scan` leaves an empty directory empty. Signing the store with the
+  baseline's detached-signature machinery is a possible follow-up and is not
+  part of this decision.
