@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -164,6 +165,164 @@ def test_html_makes_no_external_references() -> None:
 def test_html_escapes_and_grades() -> None:
     html = render_html(_report())
     assert "grade-F" in html
+
+
+def _two_server_report() -> Report:
+    """One server with findings in two dimensions, plus one clean server."""
+    base = _report()
+    leaky = base.servers[0]
+    unpinned = Finding(
+        id="PIN-UNPINNED",
+        dimension=Dimension.PINNING,
+        severity=Severity.MEDIUM,
+        title="Package version is unpinned",
+        location=Location(path="/home/jane/.mcp.json", line=9),
+        remediation="Pin the package to a reviewed version.",
+        rationale="Unpinned dependencies can change between runs.",
+    )
+    leaky = Server(
+        id=leaky.id,
+        bind_addr="127.0.0.1",
+        port=8000,
+        pid=None,
+        proc_name=None,
+        state=ServerState.RUNNING,
+        running=True,
+        findings=(*leaky.findings, unpinned),
+    )
+    clean = Server(
+        id="/home/jane/.mcp.json#tidy",
+        bind_addr=None,
+        port=None,
+        pid=None,
+        proc_name=None,
+        state=ServerState.DECLARED,
+        running=False,
+    )
+    return Report(
+        schema_version="1.1",
+        servers=(leaky, clean),
+        overall_grade="F",
+        dimension_grades={
+            Dimension.CREDENTIAL: "F",
+            Dimension.EXPOSURE: "A",
+            Dimension.PINNING: "A",
+            Dimension.TOOL_SCOPE: "A",
+        },
+    )
+
+
+def test_html_console_tiles_count_findings_and_rubric_points() -> None:
+    html = render_html(_two_server_report(), RenderOptions(home="/home/jane"))
+    assert "across 2 servers" in html
+    assert "1 crit · 1 med" in html
+    # The deduction shown is the scorer's own: critical 40, medium 10.
+    assert "1 finding · -40 pts" in html
+    assert "1 finding · -10 pts" in html
+    # A dimension with nothing against it claims no deduction.
+    assert "0 findings<" in html
+    assert "-0 pts" not in html
+
+
+def test_html_console_matrix_lists_clean_servers_too() -> None:
+    """A clean server is evidence of what was scanned, not noise to hide."""
+    html = render_html(_two_server_report(), RenderOptions(home="/home/jane"))
+    assert "Servers by dimension" in html
+    assert "/home/jane/.mcp.json#tidy" in html
+    assert "1 critical" in html
+    assert "bind 127.0.0.1:8000" in html
+
+
+def test_html_console_states_whether_the_scan_went_online() -> None:
+    offline = render_html(_report())
+    assert "offline · zero egress" in offline
+    assert "online enrichment used" not in offline
+
+    base = _report()
+    online = render_html(
+        Report(
+            schema_version=base.schema_version,
+            servers=base.servers,
+            overall_grade=base.overall_grade,
+            dimension_grades=base.dimension_grades,
+            generated_with_online=True,
+        )
+    )
+    assert "online enrichment used" in online
+    assert "offline · zero egress" not in online
+
+
+def test_html_console_cites_frameworks_per_finding() -> None:
+    """The report carries the atlas's citations, exactly as the table has them."""
+    from mcpscan.atlas import framework_label, refs_for
+
+    html = render_html(_two_server_report(), RenderOptions(home="/home/jane"))
+    assert "Framework citations" in html
+    for check_id in ("CRED-PLAINTEXT", "PIN-UNPINNED"):
+        refs = refs_for(check_id)
+        assert refs, f"fixture check {check_id} is expected to be mapped"
+        for ref in refs:
+            assert f"{escape(ref.ref)} - {escape(ref.title)}" in html
+            assert escape(framework_label(ref.framework)) in html
+    # "MITRE ATT&CK" must reach the page escaped, never as a bare ampersand.
+    assert "ATT&amp;CK" in html
+    assert "ATT&CK" not in html
+
+
+def test_html_console_says_when_a_check_has_no_framework_mapping() -> None:
+    base = _report()
+    finding = base.servers[0].findings[0]
+    unmapped = Finding(
+        id="NOT-A-MAPPED-CHECK",
+        dimension=finding.dimension,
+        severity=Severity.LOW,
+        title="A check the atlas does not know",
+        location=finding.location,
+        remediation=finding.remediation,
+        rationale=finding.rationale,
+    )
+    server = base.servers[0]
+    report = Report(
+        schema_version=base.schema_version,
+        servers=(
+            Server(
+                id=server.id,
+                bind_addr=None,
+                port=None,
+                pid=None,
+                proc_name=None,
+                state=server.state,
+                running=False,
+                findings=(unmapped,),
+            ),
+        ),
+        overall_grade="A",
+        dimension_grades=base.dimension_grades,
+    )
+    html = render_html(report)
+    assert "no framework mapping" in html
+    assert '<ul class="refs">' not in html
+
+
+def test_html_console_ships_no_script_and_no_link() -> None:
+    """The console layout must not cost the report its offline guarantees."""
+    html = render_html(_two_server_report(), RenderOptions(home="/home/jane")).lower()
+    for forbidden in ("<script", "href=", "src=", "@import", "url(", "onclick"):
+        assert forbidden not in html
+
+
+def test_html_console_is_deterministic() -> None:
+    opts = RenderOptions(home="/home/jane")
+    assert render_html(_two_server_report(), opts) == render_html(_two_server_report(), opts)
+
+
+def test_html_console_with_no_servers_still_renders() -> None:
+    html = render_html(
+        Report(schema_version="1.1", servers=(), overall_grade="A", dimension_grades={})
+    )
+    assert "No findings." in html
+    assert "across 0 servers" in html
+    assert "Servers by dimension" not in html
 
 
 # --- terminal (T-301) ---
