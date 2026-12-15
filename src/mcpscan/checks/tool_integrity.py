@@ -142,6 +142,20 @@ def injection_phrase(text: str) -> str | None:
     return None
 
 
+def injection_family_offsets(text: str, labels: frozenset[str]) -> Iterator[tuple[str, int]]:
+    """Yield ``(label, offset)`` for each phrase-family match whose label is in ``labels``.
+
+    For surfaces that are *themselves* instructions (skills, agents, commands),
+    where most of the catalog is ordinary prose: the caller names the few
+    families that stay high-confidence there, and gets offsets so it can tell a
+    use from a quoted mention. Yields fixed labels only, never matched text.
+    """
+    for pattern, label in _INJECTION_PATTERNS:
+        if label in labels:
+            for match in pattern.finditer(text):
+                yield label, match.start()
+
+
 def _surfaces(server: ServerDecl) -> Iterator[tuple[str, str]]:
     """Yield ``(surface_label, text)`` for every string the config carries.
 
