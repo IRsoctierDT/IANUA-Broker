@@ -5,7 +5,7 @@ the two in sync when a ticket changes state. Tickets and acceptance criteria are
 defined in [`BACKLOG.md`](./BACKLOG.md); requirements in [`SPEC.md`](./SPEC.md).
 
 - **Updated:** 2026-12-08
-- **Released:** 1.11.7 (`ianua-broker` on PyPI) <!-- x-release-please-version -->
+- **Released:** 1.12.0 (`ianua-broker` on PyPI) <!-- x-release-please-version -->
 - **Test coverage:** 96.40% combined statement + branch coverage — `branch =
   true`, so this is the combined measure, not line coverage alone (gate:
   `fail_under = 90` in `pyproject.toml`). Measured on this tree on Linux,

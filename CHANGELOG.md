@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0](https://github.com/IRsoctierDT/IANUA-Broker/compare/ianua-broker-v1.11.7...ianua-broker-v1.12.0) (2026-12-15)
+
+
+### Features
+
+* **checks:** static skill-content and server-source inspections ([#188](https://github.com/IRsoctierDT/IANUA-Broker/issues/188)) ([b892f5c](https://github.com/IRsoctierDT/IANUA-Broker/commit/b892f5c0af7ce383c946d29c6e30e22cd9671c20))
+* **governance:** opt-in posture history and least-privilege analysis ([#187](https://github.com/IRsoctierDT/IANUA-Broker/issues/187)) ([7e7ace1](https://github.com/IRsoctierDT/IANUA-Broker/commit/7e7ace16632cd75134b2f7e5a7e4dcc0c546fbc2))
+* **report:** lay out the HTML report as the console view ([#189](https://github.com/IRsoctierDT/IANUA-Broker/issues/189)) ([3ec076e](https://github.com/IRsoctierDT/IANUA-Broker/commit/3ec076ebcea009ebd5c77739028368748316cdc3))
+
 ## [1.11.7](https://github.com/IRsoctierDT/IANUA-Broker/compare/ianua-broker-v1.11.6...ianua-broker-v1.11.7) (2026-11-05)
 
 
