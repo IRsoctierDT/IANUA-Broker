@@ -21,6 +21,7 @@ from mcpscan.trust import (
     config_credential_fingerprints,
     profile_server,
 )
+from mcpscan.trust.model import TRUST_SCHEMA_VERSION
 from mcpscan.trust.render import render_json_trust, render_terminal_trust
 
 _SECRET = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -180,7 +181,7 @@ def test_exposure_reach_renders_in_terminal_and_json() -> None:
     assert "exposure_reach" in factors
     rels = {r["id"] for r in payload["profiles"][0]["relationships"]}
     assert "EXPOSED-PRIVILEGED" in rels
-    assert payload["schema_version"] == "1.0"  # a new factor/relationship is data — no shape bump
+    assert payload["schema_version"] == TRUST_SCHEMA_VERSION  # data only — no shape bump
 
 
 # --- risk relationships: the differentiator ---
@@ -277,7 +278,7 @@ def test_autonomous_exfil_path_renders_in_terminal_and_json() -> None:
     exfil = next(r for r in rels if r["id"] == "AUTONOMOUS-EXFIL-PATH")
     assert exfil["factors"] == ["autonomy", "tool_privilege", "secret_access"]
     assert _SECRET not in out
-    assert payload["schema_version"] == "1.0"  # data change only — no shape bump
+    assert payload["schema_version"] == TRUST_SCHEMA_VERSION  # data only — no shape bump
 
 
 def test_secrets_alone_create_no_relationship() -> None:
@@ -341,7 +342,7 @@ def test_json_render_is_stable_and_secretless() -> None:
     first = render_json_trust(report, RenderOptions())
     assert first == render_json_trust(report, RenderOptions())
     payload = json.loads(first)
-    assert payload["schema_version"] == "1.0"
+    assert payload["schema_version"] == TRUST_SCHEMA_VERSION
     assert payload["profiles"][0]["score"] == 75
     assert _SECRET not in first
 
@@ -415,7 +416,7 @@ def test_collect_trust_shared_credential_across_configs(tmp_path: Path) -> None:
     assert report.risky  # the relationship marks both as risky subjects
     out = render_json_trust(report, RenderOptions())
     assert _SECRET not in out  # a raw secret never reaches trust output
-    assert json.loads(out)["schema_version"] == "1.0"  # data change only — no shape bump
+    assert json.loads(out)["schema_version"] == TRUST_SCHEMA_VERSION  # data only
 
 
 # --- collection end to end ---

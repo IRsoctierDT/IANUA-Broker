@@ -162,3 +162,33 @@ blocked while it was private.
 > `classify_reachability()` returns `private_lan`/HIGH exactly as for an RFC
 > 1918 address and `lan/scope.py` accepts the target, leaving every expected
 > finding in the runbook correct verbatim.
+
+## Sprint 8 — Governance layer
+
+Option B: governance on top of the scanner's discovery and audit engine. Gap
+analysis, scope and exclusions are in
+[`proposals/GOVERNANCE_LAYER.md`](proposals/GOVERNANCE_LAYER.md); the state
+decision is ADR-19. Not yet released.
+
+| Ticket | Title | Owner | Status | Evidence |
+|---|---|---|---|---|
+| T-801 | Governance gap analysis + ADR-19 (opt-in history amends ADR-13) | ARCH | ✅ | `docs/proposals/GOVERNANCE_LAYER.md`, `docs/DECISIONS.md` |
+| T-802 | Persistent inventory: opt-in hash-chained history store | BE/SEC | ✅ | `history/model.py`, `history/store.py`, `history/io.py`, `report/writer.py`, `tests/test_history.py` |
+| T-803 | Drift over time: first/last seen and drift between recorded points | BE | ✅ | `history/timeline.py`, `history/render.py`, `cli.py`, `tests/test_history.py` |
+| T-804 | Least-privilege analysis of auto-approval grants | SEC/BE | ✅ | `checks/least_privilege.py`, `engine.py`, `trust/`, `atlas/model.py`, `tests/test_least_privilege.py` |
+| T-805 | Detached-signature verification for the history store | SEC | ⏳ | — |
+| T-806 | `schedule` units that run `history --record` | BE | ⏳ | — |
+| T-807 | ATB bridge: `R-ATB-TIP-EXPORT` and the IANUA/ATB audit-chain contract | IE | ⏳ | — (other repositories; blocked on owner decisions) |
+
+> **T-802 note:** the chain is unkeyed. It detects edits, reordering and
+> truncation inside the file; a whole-file replacement or rollback is caught
+> only when the operator pins the head hash with `--expect-head`. T-805 is the
+> keyed follow-up.
+> **T-804 note:** findings need a tool list captured by server name
+> (`--tools-json NAME=PATH` or `--spawn-stdio NAME=…`). Unannotated tools raise
+> nothing, and whether a server needs a credential is not claimed — neither is
+> provable from configuration.
+> **T-807 note:** lives in `agent-trust-broker` and `IANUA`, which this branch
+> could not reach; ADR-17 keeps ATB code out of this repository. Open owner
+> decisions: how the dashboard treats an ATB `chain_checkpoint` after log
+> rotation, and audit-first versus direct patches.

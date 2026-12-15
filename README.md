@@ -67,7 +67,10 @@ command: `mcpscan`. License: Apache-2.0. Build spawn map: [`docs/ROADMAP.md`](ht
 - **Advise-only by default** — never writes to your config files unless you pass
   `--fix`, which applies only safe, reversible tool-scope edits and backs up
   every file it touches first.
-- **Fully stateless** — writes only the report you explicitly ask for.
+- **Stateless unless you name a file** — writes only the report you explicitly
+  ask for. The one exception is opt-in: `mcpscan history` keeps dated snapshots
+  in a store whose path you give on the command line (no default location;
+  ADR-19).
 - **Passes its own scan** — exposes no port, ships no plaintext secret.
 
 ## Install
@@ -144,7 +147,7 @@ always matches `mcpscan --help`; CI fails if it drifts.
 | Option | Description |
 |---|---|
 | `--version` | show program's version number and exit |
-| `COMMAND (scan · inventory · atlas · trust · graph · baseline · diff · lan · schedule · selftest · update-datapack)` | The action to run: 'scan' (localhost posture), 'inventory' (classified AI/MCP asset list), 'atlas' (findings mapped to security frameworks), 'trust' (per-agent Trust Score + risk relationships), 'graph' (AI attack-path graph: cross-server credential/tool-chaining), 'baseline' (write a posture snapshot), 'diff' (drift vs a baseline), 'lan' (authorized network assessment), 'schedule' (emit an OS scheduler unit that runs scan+diff on a cadence), 'selftest' (confirm the scanner's core detections still fire against a known-bad fixture), or 'update-datapack' (verify a signed detection data-pack and install it locally). |
+| `COMMAND (scan · inventory · atlas · trust · graph · baseline · diff · history · lan · schedule · selftest · update-datapack)` | The action to run: 'scan' (localhost posture), 'inventory' (classified AI/MCP asset list), 'atlas' (findings mapped to security frameworks), 'trust' (per-agent Trust Score + risk relationships), 'graph' (AI attack-path graph: cross-server credential/tool-chaining), 'baseline' (write a posture snapshot), 'diff' (drift vs a baseline), 'history' (record dated snapshots in a store you name; show first/last seen and drift between recorded points), 'lan' (authorized network assessment), 'schedule' (emit an OS scheduler unit that runs scan+diff on a cadence), 'selftest' (confirm the scanner's core detections still fire against a known-bad fixture), or 'update-datapack' (verify a signed detection data-pack and install it locally). |
 | `--root DIR` | Project root to scan for .mcp.json/.env (repeatable; default: cwd). |
 | `--json PATH` | Write a JSON report. |
 | `--html PATH` | Write an HTML report. |
@@ -161,7 +164,7 @@ always matches `mcpscan --help`; CI fails if it drifts.
 | `--inspect-live-tools` | Opt-in: speak MCP (initialize + tools/list) to loopback endpoints only and check the tool names, descriptions, schemas and annotations the server actually advertises. Targets: every --live-tools-target, plus listening sockets owned by a positively identified agent/MCP process. No credentials, no proxy, no redirects, no LAN/WAN. With baseline/diff the manifest digest is fingerprinted, so a changed tool is drift. |
 | `--import-mcp-lock PATH` | With 'baseline': also pin every approved tool from an mcpseal .mcp-lock.json (server NAME becomes stdio://NAME, matching --spawn-stdio NAME=...). Only digests are imported, never the plaintext descriptions the lockfile stores. Unknown lockfile versions are refused. |
 | `--spawn-stdio NAME=IMAGE@sha256:DIGEST` | Inspect a stdio-only MCP server with --inspect-live-tools by running its operator-supplied container image (pinned by digest; never pulled) in the ADR-18 sandbox: no network, read-only root, no host env or mounts, CPU/memory/process limits. RUNS THE SERVER'S CODE inside the container. Repeatable. Fails closed without podman/docker. |
-| `--tools-json [NAME=]PATH` | Check a saved MCP tools/list document offline (repeatable): a tools/list result, a full JSON-RPC response, or a bare tools array. Same checks and bounds as --inspect-live-tools, with no connection; findings point at the file. Reported as server tools-json://NAME (default NAME: the file stem). With baseline/diff each tool is pinned, so a changed file is drift. |
+| `--tools-json [NAME=]PATH` | Check a saved MCP tools/list document offline (repeatable): a tools/list result, a full JSON-RPC response, or a bare tools array. Same checks and bounds as --inspect-live-tools, with no connection; findings point at the file. Reported as server tools-json://NAME (default NAME: the file stem). With baseline/diff each tool is pinned, so a changed file is drift. When NAME is a declared server's name, its auto-approval grants are measured against the effects the tools declare (LP-* findings in scan; a least-privilege section in trust). |
 | `--container-runtime CONTAINER_RUNTIME` | Container runtime for --spawn-stdio (default: auto = podman, then docker). |
 | `--live-tools-target HOST:PORT[/PATH]` | Loopback MCP endpoint for --inspect-live-tools (repeatable), e.g. 127.0.0.1:8765/mcp. Path defaults to /mcp. Non-loopback hosts are rejected. |
 | `--emit SINK` | Emit a redacted findings/drift summary to a sink (repeatable): 'ndjson' (append a JSON line to --emit-ndjson-path), 'webhook' (POST JSON to --emit-webhook-url), or 'syslog' (local syslog). Off by default; no secret value is ever sent — only an 8-hex fingerprint. |
@@ -170,11 +173,17 @@ always matches `mcpscan --help`; CI fails if it drifts.
 | `--emit-syslog` | emit: send the alert to the local syslog (equivalent to --emit syslog). |
 | `--out PATH` | baseline: write the snapshot here (default: stdout). |
 | `--baseline PATH` | diff: the baseline snapshot to compare the current posture against. |
-| `--fail-on-regression` | diff: exit non-zero if any change is a posture regression. |
+| `--fail-on-regression` | diff: exit non-zero if any change is a posture regression. history: the same gate for --from/--to drift and for --record against the previous snapshot. |
 | `--max-age-days N` | diff: baseline age (days) beyond which it counts as stale (default: 30). |
 | `--fail-on-stale` | diff: exit non-zero when the baseline is older than --max-age-days (explicit opt-in; without it a stale baseline only warns). |
 | `--require-baseline-signature` | diff: refuse unsigned baselines (require --signature and --allowed-signers). Recommended for CI drift gates. |
-| `--no-inventory` | baseline/diff/graph: work from posture/trust data alone, skipping the AI/MCP asset inventory. |
+| `--no-inventory` | baseline/diff/history/graph: work from posture/trust data alone, skipping the AI/MCP asset inventory. |
+| `--record PATH` | history: scan now and append the dated snapshot to the store at PATH (created if absent, owner-only). Stores posture facts only: ids, digests and locations, never a secret value. The existing store is verified first; a store that fails verification is never extended or reset. Honors --no-inventory, --no-probe and the live-tools options, which must match the store's first recording. |
+| `--store PATH` | history: read the store at PATH without scanning: list the recorded snapshots with first/last seen per asset, server, tool and finding; with --from/--to, show drift between two recorded snapshots. |
+| `--from N` | history: the older snapshot number for drift (default: the one before --to). |
+| `--to N` | history: the newer snapshot number for drift (default: the newest). |
+| `--verify` | history: with --store, only verify the hash chain and print the head hash; exit 2 if the store does not verify. |
+| `--expect-head SHA256` | history: refuse the store unless its head hash equals SHA256 (the value printed by the last --record). Detects a store that was rolled back or replaced, which the chain alone cannot. |
 | `--matrix` | atlas: print the full check-id → framework reference matrix without running a scan. |
 | `--min-grade MIN_GRADE` | trust: exit non-zero if any agent tool grades below this Trust grade. |
 | `--graph-format GRAPH_FORMAT` | graph: stdout format — 'text' (human attack-chain report, the default) or 'dot' (Graphviz DOT export to draw the graph). --json still writes the machine-readable graph JSON in either mode. |
@@ -299,6 +308,31 @@ radius). Scoring reuses the exact predicates `scan` trusts, so the two never
 diverge. `--min-grade` makes it a CI gate; `--json` emits the full analysis; a
 profile is **secretless** (a credential count, never a value). Read-only and
 offline.
+
+**Least privilege.** Give `trust` (or `scan`) a saved tool list for a server —
+`--tools-json NAME=PATH`, where `NAME` is the server's declared name — and the
+auto-approval grants for that server (`autoApprove`, and `permissions.allow`
+entries such as `mcp__NAME__tool`, `mcp__NAME__*` or `mcp__NAME`) are measured
+against what each tool's own annotations declare:
+
+```
+$ mcpscan trust --tools-json files=tools.json
+Least privilege — auto-approval grants vs. the tools each server declares
+▶ 'files': 2 of 3 advertised tool(s) are auto-approved
+    · autoApprove 'delete_*'  (.mcp.json)
+        auto-approves 1 tool(s): 1 destructive, 0 state-changing, 0 read-only, 0 undeclared
+        ⚠ destructive: 'delete_file' — require confirmation for these
+    · autoApprove 'gone_tool'  (.mcp.json)
+        names a tool this server does not advertise — remove the grant
+```
+
+In `scan` the same evidence raises `LP-AUTOAPPROVE-DESTRUCTIVE` (a grant covers
+a tool annotated `destructiveHint: true`), `LP-AUTOAPPROVE-WRITE` (annotated not
+read-only) and `LP-GRANT-UNUSED` (a grant for a tool the server does not have).
+Only direct evidence is reported: a tool with no annotations is counted as
+*undeclared* and raises nothing, and annotations are the server's own claims —
+a "read-only" claim is not proof of safety. The Trust Score is unchanged by this
+section, and nothing is ever edited for you.
 
 ### AI attack-path graph (`mcpscan graph`)
 
@@ -472,6 +506,36 @@ carry the full detail. Accepted drift appears as a suppressed alert; expired
 acceptances are live again. Upload it with its own category (e.g.
 `category: mcpscan-diff`) so it does not replace the `scan` alerts.
 
+### Posture history (`mcpscan history`)
+
+`baseline` / `diff` compare two points. `history` keeps a series, in a file you
+name — there is no default location and no other command writes to it:
+
+```
+$ mcpscan history --record ~/audit/laptop.history.json
+recorded snapshot #3 (41 facts) at 2026-12-08T09:00:00+00:00; updated …
+head: 480a4b2cfefd…
+$ mcpscan history --store ~/audit/laptop.history.json            # first/last seen
+$ mcpscan history --store ~/audit/laptop.history.json --from 1 --to 3
+```
+
+Each entry is the same secret-free snapshot a baseline holds (ids, digests,
+locations). The view lists every recorded snapshot with its changes,
+regressions and improvements against the one before, then first seen / last
+seen for each asset, server, tool and finding. `--from` / `--to` report drift
+between two recorded snapshots with exactly the `diff` rules; `--record` shows
+drift against the previous snapshot, and `--fail-on-regression` gates both.
+
+Entries are hash-chained and the whole store is verified before every use. A
+store that was edited, reordered, cut short, is of another schema version or is
+simply not valid is **refused with exit code 2** — never partly shown, repaired
+or reset. The chain has no key, so it cannot by itself detect the whole file
+being replaced or rolled back: keep the printed head hash somewhere else and
+pass `--expect-head` to catch that. The file is written owner-only and
+atomically; it is bounded (366 snapshots, 16 MiB) and a full store is refused
+rather than pruned. The collection options (`--no-inventory`, live-tool flags)
+are fixed by the first recording, so two snapshots are always comparable.
+
 ### Scheduled re-validation (`mcpscan schedule`)
 
 `schedule` turns the baseline/diff loop into a standing cadence **without a
@@ -561,6 +625,9 @@ from that same data file, so a new check appears here the moment it ships.
 | `LIVE-TOOL-SHADOW` | T1656 | AML.T0051 | LLM06 | MANAGE | Control 16 |
 | `LIVE-TOOLS-INCOMPLETE` | T1562 | — | — | MANAGE | Control 4 |
 | `LIVE-TOOLS-UNAVAILABLE` | T1562 | — | — | MANAGE | Control 4 |
+| `LP-AUTOAPPROVE-DESTRUCTIVE` | T1548 | — | LLM06 | MANAGE | Control 6 |
+| `LP-AUTOAPPROVE-WRITE` | T1548 | — | LLM06 | MANAGE | Control 6 |
+| `LP-GRANT-UNUSED` | T1548 | — | LLM06 | MANAGE | Control 6 |
 | `PIN-KNOWN-VULN` | T1195.002 | AML.T0010 | LLM03 | MAP | Control 16 |
 | `PIN-UNPINNED` | T1195.002 | AML.T0010 | LLM03 | MAP | Control 16 |
 | `SCOPE-AUTOAPPROVE-WILDCARD` | T1548 | — | LLM06 | MANAGE | Control 6 |

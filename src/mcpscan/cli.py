@@ -19,8 +19,11 @@ without a signed manifest; see ``mcpscan.lan``), ``schedule`` (emit an
 OS-native scheduler unit that re-runs scan+diff on a cadence — no daemon; see
 ``mcpscan.schedule``), ``selftest`` (run the scanner against a known-bad
 throwaway fixture to confirm its core detections still fire; see
-``mcpscan.selftest``), and ``update-datapack`` (verify a signed detection
-data-pack and install it into the local store; see ``mcpscan.datapack``).
+``mcpscan.selftest``), ``update-datapack`` (verify a signed detection
+data-pack and install it into the local store; see ``mcpscan.datapack``), and
+``history`` (opt-in, operator-named, hash-chained store of dated posture
+snapshots: first/last seen per asset and drift between any two recorded points;
+see ``mcpscan.history`` and ADR-19).
 """
 
 from __future__ import annotations
@@ -68,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
             "graph",
             "baseline",
             "diff",
+            "history",
             "lan",
             "schedule",
             "selftest",
@@ -78,7 +82,9 @@ def build_parser() -> argparse.ArgumentParser:
             "AI/MCP asset list), 'atlas' (findings mapped to security frameworks), "
             "'trust' (per-agent Trust Score + risk relationships), 'graph' (AI "
             "attack-path graph: cross-server credential/tool-chaining), 'baseline' "
-            "(write a posture snapshot), 'diff' (drift vs a baseline), 'lan' "
+            "(write a posture snapshot), 'diff' (drift vs a baseline), 'history' "
+            "(record dated snapshots in a store you name; show first/last seen and "
+            "drift between recorded points), 'lan' "
             "(authorized network assessment), 'schedule' (emit an OS scheduler unit "
             "that runs scan+diff on a cadence), 'selftest' (confirm the scanner's "
             "core detections still fire against a known-bad fixture), or "
@@ -230,7 +236,10 @@ def build_parser() -> argparse.ArgumentParser:
             "result, a full JSON-RPC response, or a bare tools array. Same checks and "
             "bounds as --inspect-live-tools, with no connection; findings point at "
             "the file. Reported as server tools-json://NAME (default NAME: the file "
-            "stem). With baseline/diff each tool is pinned, so a changed file is drift."
+            "stem). With baseline/diff each tool is pinned, so a changed file is drift. "
+            "When NAME is a declared server's name, its auto-approval grants are "
+            "measured against the effects the tools declare (LP-* findings in scan; "
+            "a least-privilege section in trust)."
         ),
     )
     parser.add_argument(
@@ -305,7 +314,11 @@ def build_parser() -> argparse.ArgumentParser:
     drift.add_argument(
         "--fail-on-regression",
         action="store_true",
-        help="diff: exit non-zero if any change is a posture regression.",
+        help=(
+            "diff: exit non-zero if any change is a posture regression. history: "
+            "the same gate for --from/--to drift and for --record against the "
+            "previous snapshot."
+        ),
     )
     drift.add_argument(
         "--max-age-days",
@@ -334,8 +347,68 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-inventory",
         action="store_true",
         help=(
-            "baseline/diff/graph: work from posture/trust data alone, skipping the "
+            "baseline/diff/history/graph: work from posture/trust data alone, skipping the "
             "AI/MCP asset inventory."
+        ),
+    )
+
+    history = parser.add_argument_group(
+        "history",
+        "Posture history (used only with the 'history' command). Nothing is "
+        "stored unless you name a file; there is no default location.",
+    )
+    history.add_argument(
+        "--record",
+        metavar="PATH",
+        type=Path,
+        help=(
+            "history: scan now and append the dated snapshot to the store at PATH "
+            "(created if absent, owner-only). Stores posture facts only: ids, "
+            "digests and locations, never a secret value. The existing store is "
+            "verified first; a store that fails verification is never extended or "
+            "reset. Honors --no-inventory, --no-probe and the live-tools options, "
+            "which must match the store's first recording."
+        ),
+    )
+    history.add_argument(
+        "--store",
+        metavar="PATH",
+        type=Path,
+        help=(
+            "history: read the store at PATH without scanning: list the recorded "
+            "snapshots with first/last seen per asset, server, tool and finding; "
+            "with --from/--to, show drift between two recorded snapshots."
+        ),
+    )
+    history.add_argument(
+        "--from",
+        dest="from_seq",
+        metavar="N",
+        type=int,
+        help="history: the older snapshot number for drift (default: the one before --to).",
+    )
+    history.add_argument(
+        "--to",
+        dest="to_seq",
+        metavar="N",
+        type=int,
+        help="history: the newer snapshot number for drift (default: the newest).",
+    )
+    history.add_argument(
+        "--verify",
+        action="store_true",
+        help=(
+            "history: with --store, only verify the hash chain and print the head "
+            "hash; exit 2 if the store does not verify."
+        ),
+    )
+    history.add_argument(
+        "--expect-head",
+        metavar="SHA256",
+        help=(
+            "history: refuse the store unless its head hash equals SHA256 (the "
+            "value printed by the last --record). Detects a store that was rolled "
+            "back or replaced, which the chain alone cannot."
         ),
     )
 
@@ -543,14 +616,30 @@ def main(argv: list[str] | None = None) -> int:
         # Fail closed: a target alone must never look like an inspection happened.
         parser.error("--live-tools-target/--spawn-stdio require --inspect-live-tools")
 
-    if args.tools_json and args.command not in {"scan", "baseline", "diff"}:
+    if args.tools_json and args.command not in {"scan", "baseline", "diff", "history", "trust"}:
         # Fail closed: an accepted-but-ignored manifest would look inspected.
-        parser.error("--tools-json is used only with scan, baseline and diff")
+        parser.error("--tools-json is used only with scan, baseline, diff, history and trust")
     names = [name for name, _path in args.tools_json]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
         parser.error(f"--tools-json server names must be unique: {', '.join(duplicates)}")
 
+    history_flags = (
+        args.record is not None
+        or args.store is not None
+        or args.from_seq is not None
+        or args.to_seq is not None
+        or args.verify
+        or args.expect_head is not None
+    )
+    if history_flags and args.command != "history":
+        # Fail closed: a history option that is silently ignored would look recorded.
+        parser.error(
+            "--record/--store/--from/--to/--verify/--expect-head are used only with history"
+        )
+
+    if args.command == "history":
+        return _run_history(args, parser)
     if args.command == "lan":
         return _run_lan(args)
     if args.command == "inventory":
@@ -584,7 +673,7 @@ def _run_trust(args: argparse.Namespace) -> int:
     from .trust import collect_trust
     from .trust.render import render_json_trust, render_terminal_trust
 
-    report = collect_trust(roots=args.root)
+    report = collect_trust(roots=args.root, tools_json=tuple(args.tools_json))
     opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
 
     print(render_terminal_trust(report, opts), end="")
@@ -592,6 +681,12 @@ def _run_trust(args: argparse.Namespace) -> int:
         write_report(args.json, render_json_trust(report, opts))
         print(f"wrote trust JSON: {args.json}", file=sys.stderr)
 
+    if report.unanalysed:
+        # Fail closed: a tool list the operator asked to be measured, and that
+        # could not be, must not exit like a clean analysis.
+        names = ", ".join(repr(a.server_name) for a in report.unanalysed)
+        print(f"error: --tools-json could not be analysed for: {names}", file=sys.stderr)
+        return 2
     if args.min_grade is not None:
         floor = _GRADE_RANK[args.min_grade]
         if any(_GRADE_RANK[p.grade] > floor for p in report.profiles):
@@ -890,6 +985,109 @@ def _run_diff(args: argparse.Namespace) -> int:
     threshold = "regression" if args.fail_on_regression else "none"
     _emit_alerts(args, report, kind="diff", gate_failed=bool(code), threshold=threshold)
     return code
+
+
+def _history_scope(args: argparse.Namespace) -> tuple[str, ...]:
+    """The surfaces this run collects, in the store's vocabulary."""
+    scope = ["posture"]
+    if not args.no_inventory:
+        scope.append("inventory")
+    if args.inspect_live_tools or args.tools_json:
+        scope.append("live_tools")
+    return tuple(scope)
+
+
+def _run_history(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Record to, or read from, the operator-named posture history (ADR-19).
+
+    Exit codes: 0 ok; 1 a ``--fail-on-regression`` gate tripped; 2 the store
+    could not be read, verified or written. A store failure never yields a
+    partial view.
+    """
+    from datetime import datetime
+
+    from .history import HistoryError, build_timeline, drift_between, select_entry
+    from .history.io import load_history, record_snapshot
+    from .history.render import (
+        render_json_history_drift,
+        render_json_timeline,
+        render_terminal_history_drift,
+        render_terminal_timeline,
+    )
+    from .report.writer import write_report
+
+    if (args.record is None) == (args.store is None):
+        parser.error("history needs exactly one of --record PATH or --store PATH")
+    drift_view = args.from_seq is not None or args.to_seq is not None
+    if args.record is not None and (drift_view or args.verify):
+        parser.error("--from/--to/--verify read a store: use them with --store, not --record")
+    if args.verify and drift_view:
+        parser.error("--verify cannot be combined with --from/--to")
+
+    try:
+        if args.record is not None:
+            snapshot = _posture_snapshot(args)
+            # The clock is read here, once; the store logic never reads it.
+            recorded_at = datetime.now(UTC).replace(microsecond=0).isoformat()
+            result = record_snapshot(
+                args.record,
+                snapshot,
+                scope=_history_scope(args),
+                recorded_at=recorded_at,
+                expect_head=args.expect_head,
+            )
+            verb = "created" if result.created else "updated"
+            print(
+                f"recorded snapshot #{result.entry.seq} ({len(snapshot.facts)} facts) at "
+                f"{recorded_at}; {verb} {args.record}",
+                file=sys.stderr,
+            )
+            print(f"head: {result.history.head}")
+            print(
+                "note: the chain detects edits and truncation inside the file, not a "
+                "whole-file replacement or rollback. Keep the head hash somewhere "
+                "else and pass it as --expect-head on the next history command.",
+                file=sys.stderr,
+            )
+            if result.previous is None:
+                return 0
+            report = drift_between(result.history, result.previous.seq, result.entry.seq)
+            print(render_terminal_history_drift(result.previous, result.entry, report), end="")
+            if args.json is not None:
+                write_report(
+                    args.json, render_json_history_drift(result.previous, result.entry, report)
+                )
+                print(f"wrote history drift JSON: {args.json}", file=sys.stderr)
+            return 1 if args.fail_on_regression and report.regressions else 0
+
+        history = load_history(args.store, expect_head=args.expect_head)
+        if args.verify:
+            print(
+                f"history verified: {len(history.entries)} snapshot(s), "
+                f"scope {'+'.join(history.scope)}"
+            )
+            print(f"head: {history.head}")
+            return 0
+        if drift_view:
+            to_seq = args.to_seq if args.to_seq is not None else len(history.entries)
+            from_seq = args.from_seq if args.from_seq is not None else to_seq - 1
+            report = drift_between(history, from_seq, to_seq)
+            older, newer = select_entry(history, from_seq), select_entry(history, to_seq)
+            print(render_terminal_history_drift(older, newer, report), end="")
+            if args.json is not None:
+                write_report(args.json, render_json_history_drift(older, newer, report))
+                print(f"wrote history drift JSON: {args.json}", file=sys.stderr)
+            return 1 if args.fail_on_regression and report.regressions else 0
+
+        timeline = build_timeline(history)
+        print(render_terminal_timeline(timeline), end="")
+        if args.json is not None:
+            write_report(args.json, render_json_timeline(timeline))
+            print(f"wrote history JSON: {args.json}", file=sys.stderr)
+        return 0
+    except HistoryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 _DEFAULT_BASELINE_NAME = ".mcpscan-baseline.json"

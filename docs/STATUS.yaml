@@ -386,3 +386,78 @@ sprints:
           classify_reachability() returns private_lan/HIGH exactly as for an
           RFC 1918 address and lan/scope.py accepts the target, leaving every
           expected finding in the runbook correct verbatim.
+
+  - id: 8
+    name: Governance layer
+    status: in_progress
+    tickets:
+      - id: T-801
+        title: "Governance gap analysis + ADR-19 (opt-in history amends ADR-13)"
+        owner: ARCH
+        status: done
+        evidence: [docs/proposals/GOVERNANCE_LAYER.md, docs/DECISIONS.md]
+      - id: T-802
+        title: "Persistent inventory: opt-in hash-chained history store"
+        owner: BE/SEC
+        status: done
+        evidence:
+          [
+            src/mcpscan/history/model.py,
+            src/mcpscan/history/store.py,
+            src/mcpscan/history/io.py,
+            src/mcpscan/report/writer.py,
+            tests/test_history.py,
+          ]
+        note: >-
+          The chain is unkeyed. It detects edits, reordering and truncation
+          inside the file; a whole-file replacement or rollback is caught only
+          when the operator pins the head hash with --expect-head. T-805 is the
+          keyed follow-up.
+      - id: T-803
+        title: "Drift over time: first/last seen and drift between recorded points"
+        owner: BE
+        status: done
+        evidence:
+          [
+            src/mcpscan/history/timeline.py,
+            src/mcpscan/history/render.py,
+            src/mcpscan/cli.py,
+            tests/test_history.py,
+          ]
+      - id: T-804
+        title: Least-privilege analysis of auto-approval grants
+        owner: SEC/BE
+        status: done
+        evidence:
+          [
+            src/mcpscan/checks/least_privilege.py,
+            src/mcpscan/engine.py,
+            src/mcpscan/trust/render.py,
+            src/mcpscan/atlas/model.py,
+            tests/test_least_privilege.py,
+          ]
+        note: >-
+          Findings need a tool list captured by server name (--tools-json
+          NAME=PATH or --spawn-stdio NAME=...). Unannotated tools raise nothing,
+          and whether a server needs a credential is not claimed - neither is
+          provable from configuration.
+      - id: T-805
+        title: Detached-signature verification for the history store
+        owner: SEC
+        status: pending
+        evidence: []
+      - id: T-806
+        title: "schedule units that run history --record"
+        owner: BE
+        status: pending
+        evidence: []
+      - id: T-807
+        title: "ATB bridge: R-ATB-TIP-EXPORT and the IANUA/ATB audit-chain contract"
+        owner: IE
+        status: pending
+        evidence: []
+        note: >-
+          Lives in agent-trust-broker and IANUA, which this branch could not
+          reach; ADR-17 keeps ATB code out of this repository. Open owner
+          decisions: how the dashboard treats an ATB chain_checkpoint after log
+          rotation, and audit-first versus direct patches.

@@ -181,6 +181,14 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
     "SCOPE-DANGEROUS-AUTOAPPROVE": (_CMD_INTERPRETER, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
     "SCOPE-WILDCARD": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
     "SCOPE-AUTOAPPROVE-WILDCARD": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    # least privilege (docs/proposals/GOVERNANCE_LAYER.md): an auto-approval
+    # grant measured against the tool effects the server itself declares. The
+    # same technique/control family as the SCOPE-* grant checks — the approval
+    # prompt is the elevation control being bypassed — so they share its stack.
+    # No ATLAS technique is cited: none names over-broad tool approval directly.
+    "LP-AUTOAPPROVE-DESTRUCTIVE": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    "LP-AUTOAPPROVE-WRITE": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    "LP-GRANT-UNUSED": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
     # tool integrity / poisoning (Wave 3 Feature T)
     "TOOL-HIDDEN-UNICODE": (
         _OBFUSCATION,
