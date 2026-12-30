@@ -574,8 +574,8 @@ survives the scheduler's bare environment; installing mcpscan and re-running
 
 `atlas` renders the same findings `scan` produces, each annotated with its
 security-framework citations — **MITRE ATT&CK**, **MITRE ATLAS**, **OWASP LLM
-Top 10**, **NIST AI RMF** (function level), and **CIS Controls v8** (control
-level) — so a finding drops straight into an assessment report or a GRC tool.
+Top 10**, **OWASP MCP Top 10**, **NIST AI RMF** (function level), and **CIS
+Controls v8** (control level) — so a finding drops straight into an assessment report or a GRC tool.
 
 ```
 $ mcpscan atlas
@@ -583,6 +583,7 @@ $ mcpscan atlas
              ↳ MITRE ATT&CK T1552.001 — Unsecured Credentials: Credentials In Files
              ↳ MITRE ATLAS AML.T0055 — Unsecured Credentials
              ↳ OWASP LLM Top 10 LLM02 — Sensitive Information Disclosure
+             ↳ OWASP MCP Top 10 MCP01 — Token Mismanagement & Secret Exposure
              ↳ NIST AI RMF GOVERN — Govern function
              ↳ CIS Controls v8 Control 3 — Data Protection
 ```
@@ -590,7 +591,9 @@ $ mcpscan atlas
 `--matrix` prints the full static check-id → framework table without scanning;
 `--json` emits mapped findings plus the matrix. The mapping table is
 deliberately conservative — a citation appears only where the technique/control
-match is direct, NIST AI RMF stays at function level and CIS at control level —
+match is direct, NIST AI RMF stays at function level and CIS at control level;
+OWASP MCP Top 10 items no check establishes (MCP09 Shadow MCP Servers, MCP10
+Context Injection & Over-Sharing) are left uncited —
 and it lives in one auditable data file
 ([`src/mcpscan/atlas/model.py`](https://github.com/IRsoctierDT/IANUA-Broker/blob/main/src/mcpscan/atlas/model.py)), with CI gating
 that every check id the scanner can emit has a mapping and no mapping outlives
@@ -602,60 +605,60 @@ Every check id the scanner can emit, with its framework citations — generated
 from that same data file, so a new check appears here the moment it ships.
 
 <!-- BEGIN GENERATED: checks -->
-| Check | MITRE ATT&CK | MITRE ATLAS | OWASP LLM Top 10 | NIST AI RMF | CIS Controls v8 |
-|---|---|---|---|---|---|
-| `BROKER-ABSENT` | T1548 | — | LLM06 | GOVERN | Control 6 |
-| `BROKER-ALLOWLIST-PERMISSIVE` | T1548 | — | LLM06 | GOVERN | Control 6 |
-| `BROKER-EVIDENCE-MISMATCH` | T1656, T1562 | AML.T0051 | — | GOVERN | Control 8 |
-| `BROKER-EVIDENCE-MISSING` | T1562 | AML.T0051 | LLM06 | GOVERN | Control 4 |
-| `BROKER-MANIFEST-UNVERIFIED` | T1656 | AML.T0051 | LLM01 | GOVERN | Control 16 |
-| `BROKER-NO-AUDIT` | T1562.003 | — | — | GOVERN | Control 8 |
-| `BROKER-PARSE-ERROR` | T1562 | — | — | GOVERN | Control 4 |
-| `CONFIG-UNREADABLE` | T1562 | — | — | MANAGE | Control 4 |
-| `CRED-ENV` | T1552.001 | AML.T0055 | LLM02 | GOVERN | Control 3 |
-| `CRED-GIT` | T1552.001 | AML.T0055 | — | GOVERN | Control 3 |
-| `CRED-PERMS` | T1552.001 | AML.T0055 | — | GOVERN | Control 3 |
-| `CRED-PLAINTEXT` | T1552.001 | AML.T0055 | LLM02 | GOVERN | Control 3 |
-| `CRED-REUSE` | T1078, T1552.001 | AML.T0055 | — | GOVERN | Control 6 |
-| `DATAPACK-STORE-PERMS` | T1562, T1195.002 | — | — | GOVERN | Control 4 |
-| `EXPOSE-BIND` | T1190 | AML.T0049 | — | MANAGE | Control 4 |
-| `HOOK-CREDENTIAL-PATH` | T1552.001 | AML.T0055 | — | MANAGE | Control 3 |
-| `HOOK-REMOTE-EXEC` | T1059, T1105 | — | LLM03 | MANAGE | — |
-| `LAN-EXPOSED` | T1190 | AML.T0049 | — | MANAGE | Control 4 |
-| `LISTENER-OBSERVED` | T1046 | — | — | MAP | Control 4 |
-| `LIVE-TOOL-CROSS-TOOL-DIRECTIVE` | T1656 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `LIVE-TOOL-DUPLICATE-NAME` | T1656 | AML.T0051 | LLM06 | MANAGE | Control 16 |
-| `LIVE-TOOL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `LIVE-TOOL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `LIVE-TOOL-OVERSIZED-DESCRIPTION` | T1027 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `LIVE-TOOL-SHADOW` | T1656 | AML.T0051 | LLM06 | MANAGE | Control 16 |
-| `LIVE-TOOLS-INCOMPLETE` | T1562 | — | — | MANAGE | Control 4 |
-| `LIVE-TOOLS-UNAVAILABLE` | T1562 | — | — | MANAGE | Control 4 |
-| `LP-AUTOAPPROVE-DESTRUCTIVE` | T1548 | — | LLM06 | MANAGE | Control 6 |
-| `LP-AUTOAPPROVE-WRITE` | T1548 | — | LLM06 | MANAGE | Control 6 |
-| `LP-GRANT-UNUSED` | T1548 | — | LLM06 | MANAGE | Control 6 |
-| `PIN-KNOWN-VULN` | T1195.002 | AML.T0010 | LLM03 | MAP | Control 16 |
-| `PIN-UNPINNED` | T1195.002 | AML.T0010 | LLM03 | MAP | Control 16 |
-| `SCOPE-AUTOAPPROVE-WILDCARD` | T1548 | — | LLM06 | MANAGE | Control 6 |
-| `SCOPE-DANGEROUS-ALLOW` | T1059 | — | LLM06 | MANAGE | Control 6 |
-| `SCOPE-DANGEROUS-AUTOAPPROVE` | T1059 | — | LLM06 | MANAGE | Control 6 |
-| `SCOPE-WILDCARD` | T1548 | — | LLM06 | MANAGE | Control 6 |
-| `SKILL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `SKILL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `SKILL-REMOTE-EXEC` | T1059, T1105 | — | LLM03 | MANAGE | — |
-| `SKILL-TOOLS-UNRESTRICTED` | T1059 | — | LLM06 | MANAGE | Control 6 |
-| `SRC-CODE-EVAL` | T1059 | — | LLM05 | MANAGE | Control 16 |
-| `SRC-PATH-UNCONFINED` | T1005 | — | LLM06 | MANAGE | Control 16 |
-| `SRC-SHELL-EXEC` | T1059 | — | LLM05 | MANAGE | Control 16 |
-| `SRC-SSRF-FETCH` | T1090 | — | LLM06 | MANAGE | Control 16 |
-| `TELEMETRY-ABSENT` | T1562.003 | — | — | MANAGE | Control 8 |
-| `TELEMETRY-PERMS` | T1562.003 | — | — | GOVERN | Control 8, Control 3 |
-| `TELEMETRY-STALE` | T1562.003 | — | — | MANAGE | Control 8 |
-| `TOKEN-STORE-EXPIRED` | T1528, T1552 | AML.T0055 | — | GOVERN | Control 3 |
-| `TOKEN-STORE-PERMS` | T1528, T1552, T1552.001 | AML.T0055 | — | GOVERN | Control 3 |
-| `TOOL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `TOOL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MANAGE | Control 16 |
-| `VULN-KNOWN` | T1195.001 | AML.T0010 | LLM03 | MAP | Control 16 |
+| Check | MITRE ATT&CK | MITRE ATLAS | OWASP LLM Top 10 | OWASP MCP Top 10 | NIST AI RMF | CIS Controls v8 |
+|---|---|---|---|---|---|---|
+| `BROKER-ABSENT` | T1548 | — | LLM06 | MCP07 | GOVERN | Control 6 |
+| `BROKER-ALLOWLIST-PERMISSIVE` | T1548 | — | LLM06 | MCP02 | GOVERN | Control 6 |
+| `BROKER-EVIDENCE-MISMATCH` | T1656, T1562 | AML.T0051 | — | MCP08 | GOVERN | Control 8 |
+| `BROKER-EVIDENCE-MISSING` | T1562 | AML.T0051 | LLM06 | MCP08 | GOVERN | Control 4 |
+| `BROKER-MANIFEST-UNVERIFIED` | T1656 | AML.T0051 | LLM01 | MCP03 | GOVERN | Control 16 |
+| `BROKER-NO-AUDIT` | T1562.003 | — | — | MCP08 | GOVERN | Control 8 |
+| `BROKER-PARSE-ERROR` | T1562 | — | — | — | GOVERN | Control 4 |
+| `CONFIG-UNREADABLE` | T1562 | — | — | — | MANAGE | Control 4 |
+| `CRED-ENV` | T1552.001 | AML.T0055 | LLM02 | MCP01 | GOVERN | Control 3 |
+| `CRED-GIT` | T1552.001 | AML.T0055 | — | MCP01 | GOVERN | Control 3 |
+| `CRED-PERMS` | T1552.001 | AML.T0055 | — | MCP01 | GOVERN | Control 3 |
+| `CRED-PLAINTEXT` | T1552.001 | AML.T0055 | LLM02 | MCP01 | GOVERN | Control 3 |
+| `CRED-REUSE` | T1078, T1552.001 | AML.T0055 | — | MCP01 | GOVERN | Control 6 |
+| `DATAPACK-STORE-PERMS` | T1562, T1195.002 | — | — | — | GOVERN | Control 4 |
+| `EXPOSE-BIND` | T1190 | AML.T0049 | — | — | MANAGE | Control 4 |
+| `HOOK-CREDENTIAL-PATH` | T1552.001 | AML.T0055 | — | MCP01 | MANAGE | Control 3 |
+| `HOOK-REMOTE-EXEC` | T1059, T1105 | — | LLM03 | MCP04 | MANAGE | — |
+| `LAN-EXPOSED` | T1190 | AML.T0049 | — | — | MANAGE | Control 4 |
+| `LISTENER-OBSERVED` | T1046 | — | — | — | MAP | Control 4 |
+| `LIVE-TOOL-CROSS-TOOL-DIRECTIVE` | T1656 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
+| `LIVE-TOOL-DUPLICATE-NAME` | T1656 | AML.T0051 | LLM06 | MCP03 | MANAGE | Control 16 |
+| `LIVE-TOOL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
+| `LIVE-TOOL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
+| `LIVE-TOOL-OVERSIZED-DESCRIPTION` | T1027 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
+| `LIVE-TOOL-SHADOW` | T1656 | AML.T0051 | LLM06 | MCP03 | MANAGE | Control 16 |
+| `LIVE-TOOLS-INCOMPLETE` | T1562 | — | — | — | MANAGE | Control 4 |
+| `LIVE-TOOLS-UNAVAILABLE` | T1562 | — | — | — | MANAGE | Control 4 |
+| `LP-AUTOAPPROVE-DESTRUCTIVE` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `LP-AUTOAPPROVE-WRITE` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `LP-GRANT-UNUSED` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `PIN-KNOWN-VULN` | T1195.002 | AML.T0010 | LLM03 | MCP04 | MAP | Control 16 |
+| `PIN-UNPINNED` | T1195.002 | AML.T0010 | LLM03 | MCP04 | MAP | Control 16 |
+| `SCOPE-AUTOAPPROVE-WILDCARD` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `SCOPE-DANGEROUS-ALLOW` | T1059 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `SCOPE-DANGEROUS-AUTOAPPROVE` | T1059 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `SCOPE-WILDCARD` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `SKILL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MCP06 | MANAGE | Control 16 |
+| `SKILL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MCP06 | MANAGE | Control 16 |
+| `SKILL-REMOTE-EXEC` | T1059, T1105 | — | LLM03 | MCP04 | MANAGE | — |
+| `SKILL-TOOLS-UNRESTRICTED` | T1059 | — | LLM06 | MCP02 | MANAGE | Control 6 |
+| `SRC-CODE-EVAL` | T1059 | — | LLM05 | MCP05 | MANAGE | Control 16 |
+| `SRC-PATH-UNCONFINED` | T1005 | — | LLM06 | — | MANAGE | Control 16 |
+| `SRC-SHELL-EXEC` | T1059 | — | LLM05 | MCP05 | MANAGE | Control 16 |
+| `SRC-SSRF-FETCH` | T1090 | — | LLM06 | — | MANAGE | Control 16 |
+| `TELEMETRY-ABSENT` | T1562.003 | — | — | MCP08 | MANAGE | Control 8 |
+| `TELEMETRY-PERMS` | T1562.003 | — | — | MCP08 | GOVERN | Control 8, Control 3 |
+| `TELEMETRY-STALE` | T1562.003 | — | — | MCP08 | MANAGE | Control 8 |
+| `TOKEN-STORE-EXPIRED` | T1528, T1552 | AML.T0055 | — | MCP01 | GOVERN | Control 3 |
+| `TOKEN-STORE-PERMS` | T1528, T1552, T1552.001 | AML.T0055 | — | MCP01 | GOVERN | Control 3 |
+| `TOOL-HIDDEN-UNICODE` | T1027 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
+| `TOOL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
+| `VULN-KNOWN` | T1195.001 | AML.T0010 | LLM03 | MCP04 | MAP | Control 16 |
 <!-- END GENERATED: checks -->
 
 ### GitHub code scanning (SARIF)

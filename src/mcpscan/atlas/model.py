@@ -4,8 +4,8 @@
 
 Maps every check id the scanner can emit to the security frameworks an
 assessment consumer speaks: **MITRE ATT&CK**, **MITRE ATLAS**, **OWASP Top 10
-for LLM Applications**, **NIST AI RMF** (function level), and **CIS Controls
-v8** (control level).
+for LLM Applications**, **OWASP MCP Top 10**, **NIST AI RMF** (function level),
+and **CIS Controls v8** (control level).
 
 The table is deliberately *data*, in one place, so a human can audit every
 mapping. Mapping policy — conservative by construction:
@@ -16,6 +16,14 @@ mapping. Mapping policy — conservative by construction:
 - NIST AI RMF is mapped at the **function** level (GOVERN/MAP/MEASURE/MANAGE)
   and CIS at the **control** level — deeper subcategory claims would imply a
   rigor this static table can't guarantee.
+- OWASP MCP Top 10 ids and titles are the 2025 list as published at
+  https://owasp.org/www-project-mcp-top-10/ (read 2026-12-30, when the project
+  described it as a beta release). Re-check them against that page when the
+  final list ships. Two items have no row here, because no check establishes
+  them: **MCP09** (Shadow MCP Servers) — the scanner does not know which
+  servers an organisation has approved — and **MCP10** (Context Injection &
+  Over-Sharing). **MCP07** is cited only for a missing broker: the exposure
+  checks show a server is reachable, not that it fails to authenticate.
 """
 
 from __future__ import annotations
@@ -30,6 +38,7 @@ class Framework(Enum):
     ATTACK = "mitre_attack"
     ATLAS = "mitre_atlas"
     OWASP_LLM = "owasp_llm_top10"
+    OWASP_MCP = "owasp_mcp_top10"
     NIST_AI_RMF = "nist_ai_rmf"
     CIS = "cis_controls_v8"
 
@@ -38,6 +47,7 @@ _FRAMEWORK_LABELS: dict[Framework, str] = {
     Framework.ATTACK: "MITRE ATT&CK",
     Framework.ATLAS: "MITRE ATLAS",
     Framework.OWASP_LLM: "OWASP LLM Top 10",
+    Framework.OWASP_MCP: "OWASP MCP Top 10",
     Framework.NIST_AI_RMF: "NIST AI RMF",
     Framework.CIS: "CIS Controls v8",
 }
@@ -143,20 +153,59 @@ _LLM_OUTPUT = FrameworkRef(Framework.OWASP_LLM, "LLM05", "Improper Output Handli
 _LOCAL_DATA = FrameworkRef(Framework.ATTACK, "T1005", "Data from Local System")
 _PROXY = FrameworkRef(Framework.ATTACK, "T1090", "Proxy")
 
+# OWASP MCP Top 10 (2025 list). Titles are the project's own, verbatim.
+_MCP_SECRETS = FrameworkRef(Framework.OWASP_MCP, "MCP01", "Token Mismanagement & Secret Exposure")
+_MCP_SCOPE = FrameworkRef(Framework.OWASP_MCP, "MCP02", "Privilege Escalation via Scope Creep")
+_MCP_TOOL_POISONING = FrameworkRef(Framework.OWASP_MCP, "MCP03", "Tool Poisoning")
+_MCP_SUPPLY = FrameworkRef(
+    Framework.OWASP_MCP, "MCP04", "Software Supply Chain Attacks & Dependency Tampering"
+)
+_MCP_CMD_INJECTION = FrameworkRef(Framework.OWASP_MCP, "MCP05", "Command Injection & Execution")
+# Injected text in content the agent loads as instructions (skills, agents,
+# commands). The same text inside tool metadata is MCP03, Tool Poisoning.
+_MCP_PROMPT_INJECTION = FrameworkRef(
+    Framework.OWASP_MCP, "MCP06", "Prompt Injection via Contextual Payloads"
+)
+_MCP_AUTHZ = FrameworkRef(
+    Framework.OWASP_MCP, "MCP07", "Insufficient Authentication & Authorization"
+)
+_MCP_AUDIT = FrameworkRef(Framework.OWASP_MCP, "MCP08", "Lack of Audit and Telemetry")
+
 # --- the mapping table --------------------------------------------------------
 # Key: the finding id a check emits. Value: its citations, strongest-first.
 MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
     # credential hygiene
-    "CRED-PLAINTEXT": (_CREDS_IN_FILES, _ATLAS_CREDS, _LLM_SENSITIVE, _RMF_GOVERN, _CIS_DATA),
+    "CRED-PLAINTEXT": (
+        _CREDS_IN_FILES,
+        _ATLAS_CREDS,
+        _LLM_SENSITIVE,
+        _MCP_SECRETS,
+        _RMF_GOVERN,
+        _CIS_DATA,
+    ),
     # a plaintext secret in a RUNNING process's environment (Wave 2 Feature G):
     # the same Unsecured-Credentials family as a key in a file, just read live
     # from the process env — so it shares CRED-PLAINTEXT's citation stack
-    "CRED-ENV": (_CREDS_IN_FILES, _ATLAS_CREDS, _LLM_SENSITIVE, _RMF_GOVERN, _CIS_DATA),
-    "CRED-PERMS": (_CREDS_IN_FILES, _ATLAS_CREDS, _RMF_GOVERN, _CIS_DATA),
-    "CRED-GIT": (_CREDS_IN_FILES, _ATLAS_CREDS, _RMF_GOVERN, _CIS_DATA),
+    "CRED-ENV": (
+        _CREDS_IN_FILES,
+        _ATLAS_CREDS,
+        _LLM_SENSITIVE,
+        _MCP_SECRETS,
+        _RMF_GOVERN,
+        _CIS_DATA,
+    ),
+    "CRED-PERMS": (_CREDS_IN_FILES, _ATLAS_CREDS, _MCP_SECRETS, _RMF_GOVERN, _CIS_DATA),
+    "CRED-GIT": (_CREDS_IN_FILES, _ATLAS_CREDS, _MCP_SECRETS, _RMF_GOVERN, _CIS_DATA),
     # one credential reused across servers: a compromise pivots via the shared
     # (still valid) credential, so Valid Accounts leads the citation list
-    "CRED-REUSE": (_VALID_ACCOUNTS, _CREDS_IN_FILES, _ATLAS_CREDS, _RMF_GOVERN, _CIS_ACCESS),
+    "CRED-REUSE": (
+        _VALID_ACCOUNTS,
+        _CREDS_IN_FILES,
+        _ATLAS_CREDS,
+        _MCP_SECRETS,
+        _RMF_GOVERN,
+        _CIS_ACCESS,
+    ),
     # token/credential store at rest: a readable file hands over a live token,
     # so Steal Application Access Token leads; a stale token is the same prize
     # left lying around
@@ -165,6 +214,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _UNSECURED_CREDS,
         _CREDS_IN_FILES,
         _ATLAS_CREDS,
+        _MCP_SECRETS,
         _RMF_GOVERN,
         _CIS_DATA,
     ),
@@ -172,6 +222,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _STEAL_APP_TOKEN,
         _UNSECURED_CREDS,
         _ATLAS_CREDS,
+        _MCP_SECRETS,
         _RMF_GOVERN,
         _CIS_DATA,
     ),
@@ -183,29 +234,43 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
     "EXPOSE-BIND": (_PUBLIC_FACING, _ATLAS_PUBLIC, _RMF_MANAGE, _CIS_CONFIG),
     "LAN-EXPOSED": (_PUBLIC_FACING, _ATLAS_PUBLIC, _RMF_MANAGE, _CIS_CONFIG),
     # version pinning / supply chain
-    "PIN-UNPINNED": (_SUPPLY_CHAIN, _ATLAS_SUPPLY, _LLM_SUPPLY, _RMF_MAP, _CIS_APPSEC),
-    "PIN-KNOWN-VULN": (_SUPPLY_CHAIN, _ATLAS_SUPPLY, _LLM_SUPPLY, _RMF_MAP, _CIS_APPSEC),
+    "PIN-UNPINNED": (_SUPPLY_CHAIN, _ATLAS_SUPPLY, _LLM_SUPPLY, _MCP_SUPPLY, _RMF_MAP, _CIS_APPSEC),
+    "PIN-KNOWN-VULN": (
+        _SUPPLY_CHAIN,
+        _ATLAS_SUPPLY,
+        _LLM_SUPPLY,
+        _MCP_SUPPLY,
+        _RMF_MAP,
+        _CIS_APPSEC,
+    ),
     # a known-vulnerable dependency (not just the pinned runner) named on a
     # server or process launch command (Wave 3 Feature V)
-    "VULN-KNOWN": (_SUPPLY_DEPS, _ATLAS_SUPPLY, _LLM_SUPPLY, _RMF_MAP, _CIS_APPSEC),
+    "VULN-KNOWN": (_SUPPLY_DEPS, _ATLAS_SUPPLY, _LLM_SUPPLY, _MCP_SUPPLY, _RMF_MAP, _CIS_APPSEC),
     # tool scope / agency
-    "SCOPE-DANGEROUS-ALLOW": (_CMD_INTERPRETER, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
-    "SCOPE-DANGEROUS-AUTOAPPROVE": (_CMD_INTERPRETER, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
-    "SCOPE-WILDCARD": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
-    "SCOPE-AUTOAPPROVE-WILDCARD": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    "SCOPE-DANGEROUS-ALLOW": (_CMD_INTERPRETER, _LLM_AGENCY, _MCP_SCOPE, _RMF_MANAGE, _CIS_ACCESS),
+    "SCOPE-DANGEROUS-AUTOAPPROVE": (
+        _CMD_INTERPRETER,
+        _LLM_AGENCY,
+        _MCP_SCOPE,
+        _RMF_MANAGE,
+        _CIS_ACCESS,
+    ),
+    "SCOPE-WILDCARD": (_ELEVATION, _LLM_AGENCY, _MCP_SCOPE, _RMF_MANAGE, _CIS_ACCESS),
+    "SCOPE-AUTOAPPROVE-WILDCARD": (_ELEVATION, _LLM_AGENCY, _MCP_SCOPE, _RMF_MANAGE, _CIS_ACCESS),
     # least privilege (docs/proposals/GOVERNANCE_LAYER.md): an auto-approval
     # grant measured against the tool effects the server itself declares. The
     # same technique/control family as the SCOPE-* grant checks — the approval
     # prompt is the elevation control being bypassed — so they share its stack.
     # No ATLAS technique is cited: none names over-broad tool approval directly.
-    "LP-AUTOAPPROVE-DESTRUCTIVE": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
-    "LP-AUTOAPPROVE-WRITE": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
-    "LP-GRANT-UNUSED": (_ELEVATION, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    "LP-AUTOAPPROVE-DESTRUCTIVE": (_ELEVATION, _LLM_AGENCY, _MCP_SCOPE, _RMF_MANAGE, _CIS_ACCESS),
+    "LP-AUTOAPPROVE-WRITE": (_ELEVATION, _LLM_AGENCY, _MCP_SCOPE, _RMF_MANAGE, _CIS_ACCESS),
+    "LP-GRANT-UNUSED": (_ELEVATION, _LLM_AGENCY, _MCP_SCOPE, _RMF_MANAGE, _CIS_ACCESS),
     # tool integrity / poisoning (Wave 3 Feature T)
     "TOOL-HIDDEN-UNICODE": (
         _OBFUSCATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -213,24 +278,26 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
     # agent-host logging health / telemetry (Wave 3 Feature L)
-    "TELEMETRY-ABSENT": (_IMPAIR_LOGGING, _RMF_MANAGE, _CIS_AUDIT_LOG),
-    "TELEMETRY-STALE": (_IMPAIR_LOGGING, _RMF_MANAGE, _CIS_AUDIT_LOG),
-    "TELEMETRY-PERMS": (_IMPAIR_LOGGING, _RMF_GOVERN, _CIS_AUDIT_LOG, _CIS_DATA),
+    "TELEMETRY-ABSENT": (_IMPAIR_LOGGING, _MCP_AUDIT, _RMF_MANAGE, _CIS_AUDIT_LOG),
+    "TELEMETRY-STALE": (_IMPAIR_LOGGING, _MCP_AUDIT, _RMF_MANAGE, _CIS_AUDIT_LOG),
+    "TELEMETRY-PERMS": (_IMPAIR_LOGGING, _MCP_AUDIT, _RMF_GOVERN, _CIS_AUDIT_LOG, _CIS_DATA),
     # Agent Trust Broker posture / governance (ATB_POSTURE_CHECK.md)
-    "BROKER-ABSENT": (_ELEVATION, _LLM_AGENCY, _RMF_GOVERN, _CIS_ACCESS),
+    "BROKER-ABSENT": (_ELEVATION, _LLM_AGENCY, _MCP_AUTHZ, _RMF_GOVERN, _CIS_ACCESS),
     "BROKER-MANIFEST-UNVERIFIED": (
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_GOVERN,
         _CIS_APPSEC,
     ),
-    "BROKER-NO-AUDIT": (_IMPAIR_LOGGING, _RMF_GOVERN, _CIS_AUDIT_LOG),
-    "BROKER-ALLOWLIST-PERMISSIVE": (_ELEVATION, _LLM_AGENCY, _RMF_GOVERN, _CIS_ACCESS),
+    "BROKER-NO-AUDIT": (_IMPAIR_LOGGING, _MCP_AUDIT, _RMF_GOVERN, _CIS_AUDIT_LOG),
+    "BROKER-ALLOWLIST-PERMISSIVE": (_ELEVATION, _LLM_AGENCY, _MCP_SCOPE, _RMF_GOVERN, _CIS_ACCESS),
     "BROKER-PARSE-ERROR": (_IMPAIR_DEFENSES, _RMF_GOVERN, _CIS_CONFIG),
     # Tip evidence: good postures without a bound audit tip are self-attested
     # governance (defence evasion via an unverifiable broker claim).
@@ -238,6 +305,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPAIR_DEFENSES,
         _ATLAS_PROMPT_INJECTION,
         _LLM_AGENCY,
+        _MCP_AUDIT,
         _RMF_GOVERN,
         _CIS_CONFIG,
     ),
@@ -247,6 +315,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _IMPAIR_DEFENSES,
         _ATLAS_PROMPT_INJECTION,
+        _MCP_AUDIT,
         _RMF_GOVERN,
         _CIS_AUDIT_LOG,
     ),
@@ -265,6 +334,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _OBFUSCATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -272,6 +342,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -280,6 +351,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -288,6 +360,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _OBFUSCATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -297,6 +370,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_AGENCY,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -304,6 +378,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_AGENCY,
+        _MCP_TOOL_POISONING,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -313,6 +388,7 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _OBFUSCATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_PROMPT_INJECTION,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
@@ -320,17 +396,36 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
         _IMPERSONATION,
         _ATLAS_PROMPT_INJECTION,
         _LLM_PROMPT_INJECTION,
+        _MCP_PROMPT_INJECTION,
         _RMF_MANAGE,
         _CIS_APPSEC,
     ),
-    "SKILL-REMOTE-EXEC": (_CMD_INTERPRETER, _INGRESS_TRANSFER, _LLM_SUPPLY, _RMF_MANAGE),
-    "SKILL-TOOLS-UNRESTRICTED": (_CMD_INTERPRETER, _LLM_AGENCY, _RMF_MANAGE, _CIS_ACCESS),
+    "SKILL-REMOTE-EXEC": (
+        _CMD_INTERPRETER,
+        _INGRESS_TRANSFER,
+        _LLM_SUPPLY,
+        _MCP_SUPPLY,
+        _RMF_MANAGE,
+    ),
+    "SKILL-TOOLS-UNRESTRICTED": (
+        _CMD_INTERPRETER,
+        _LLM_AGENCY,
+        _MCP_SCOPE,
+        _RMF_MANAGE,
+        _CIS_ACCESS,
+    ),
     # Hooks run as shell on agent events, with no model or prompt in the loop.
-    "HOOK-REMOTE-EXEC": (_CMD_INTERPRETER, _INGRESS_TRANSFER, _LLM_SUPPLY, _RMF_MANAGE),
-    "HOOK-CREDENTIAL-PATH": (_CREDS_IN_FILES, _ATLAS_CREDS, _RMF_MANAGE, _CIS_DATA),
+    "HOOK-REMOTE-EXEC": (
+        _CMD_INTERPRETER,
+        _INGRESS_TRANSFER,
+        _LLM_SUPPLY,
+        _MCP_SUPPLY,
+        _RMF_MANAGE,
+    ),
+    "HOOK-CREDENTIAL-PATH": (_CREDS_IN_FILES, _ATLAS_CREDS, _MCP_SECRETS, _RMF_MANAGE, _CIS_DATA),
     # Server source (R-SERVER-SOURCE): a tool parameter reaching a dangerous call.
-    "SRC-SHELL-EXEC": (_CMD_INTERPRETER, _LLM_OUTPUT, _RMF_MANAGE, _CIS_APPSEC),
-    "SRC-CODE-EVAL": (_CMD_INTERPRETER, _LLM_OUTPUT, _RMF_MANAGE, _CIS_APPSEC),
+    "SRC-SHELL-EXEC": (_CMD_INTERPRETER, _LLM_OUTPUT, _MCP_CMD_INJECTION, _RMF_MANAGE, _CIS_APPSEC),
+    "SRC-CODE-EVAL": (_CMD_INTERPRETER, _LLM_OUTPUT, _MCP_CMD_INJECTION, _RMF_MANAGE, _CIS_APPSEC),
     "SRC-PATH-UNCONFINED": (_LOCAL_DATA, _LLM_AGENCY, _RMF_MANAGE, _CIS_APPSEC),
     "SRC-SSRF-FETCH": (_PROXY, _LLM_AGENCY, _RMF_MANAGE, _CIS_APPSEC),
     # Inspection health for the live surface, like CONFIG-UNREADABLE: an
