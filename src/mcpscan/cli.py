@@ -79,7 +79,8 @@ def build_parser() -> argparse.ArgumentParser:
         ],
         help=(
             "The action to run: 'scan' (localhost posture), 'inventory' (classified "
-            "AI/MCP asset list), 'atlas' (findings mapped to security frameworks), "
+            "AI/MCP asset list), 'atlas' (findings mapped to security frameworks; "
+            "honours the same opt-in --inspect-* / --tools-json flags as scan), "
             "'trust' (per-agent Trust Score + risk relationships), 'graph' (AI "
             "attack-path graph: cross-server credential/tool-chaining), 'baseline' "
             "(write a posture snapshot), 'diff' (drift vs a baseline), 'history' "
@@ -642,9 +643,18 @@ def main(argv: list[str] | None = None) -> int:
         # Fail closed: a target alone must never look like an inspection happened.
         parser.error("--live-tools-target/--spawn-stdio require --inspect-live-tools")
 
-    if args.tools_json and args.command not in {"scan", "baseline", "diff", "history", "trust"}:
+    if args.tools_json and args.command not in {
+        "scan",
+        "atlas",
+        "baseline",
+        "diff",
+        "history",
+        "trust",
+    }:
         # Fail closed: an accepted-but-ignored manifest would look inspected.
-        parser.error("--tools-json is used only with scan, baseline, diff, history and trust")
+        parser.error(
+            "--tools-json is used only with scan, atlas, baseline, diff, history and trust"
+        )
     names = [name for name, _path in args.tools_json]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
@@ -1428,66 +1438,18 @@ def _run_update_datapack(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_atlas(args: argparse.Namespace) -> int:
-    """The framework-mapping command (Tier 2). A citation view over scan."""
-    # Imported lazily so the default/help path stays light and import-isolated.
-    from .atlas.render import render_json_atlas, render_terminal_atlas, render_terminal_matrix
-    from .engine import scan
-    from .report import RenderOptions
-    from .report.writer import write_report
+def _inspected_scan(args: argparse.Namespace) -> Report:
+    """Run the engine scan honouring every opt-in inspection flag.
 
-    if args.matrix:
-        print(render_terminal_matrix(), end="")
-        return 0
-
-    report = scan(roots=args.root, online=args.online)
-    opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
-
-    print(render_terminal_atlas(report, opts), end="")
-    if args.json is not None:
-        write_report(args.json, render_json_atlas(report, opts))
-        print(f"wrote JSON atlas: {args.json}", file=sys.stderr)
-
-    # Same gate semantics as scan: the atlas is a view over the same findings.
-    return _exit_code(report, args.fail_on)
-
-
-def _run_inventory(args: argparse.Namespace) -> int:
-    """The AI/MCP asset-inventory command (Tier 1). Observes; never judges."""
-    # Imported lazily so the default/help path stays light and import-isolated.
-    from .inventory import collect_inventory
-    from .inventory.render import render_json_inventory, render_terminal_inventory
-    from .report import RenderOptions
-    from .report.writer import write_report
-
-    inventory = collect_inventory(roots=args.root, probe=not args.no_probe)
-    opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
-
-    print(render_terminal_inventory(inventory, opts), end="")
-    if args.json is not None:
-        write_report(args.json, render_json_inventory(inventory, opts))
-        print(f"wrote JSON inventory: {args.json}", file=sys.stderr)
-
-    # Inventory is an observation, not a gate: it always exits 0.
-    return 0
-
-
-def _run_scan(args: argparse.Namespace) -> int:
-    """The localhost scan command (default)."""
+    The single place the ``scan`` and ``atlas`` commands turn parsed flags into
+    a ``scan(...)`` call, so a view over the findings can never silently drop an
+    inspection the operator asked for. Each opt-in surface prints its stderr
+    disclosure before anything is read or contacted; with no opt-in flag set
+    nothing is printed, opened or read beyond the default scan.
+    """
     # Imported lazily so the default/help path stays light and import-isolated.
     from .engine import scan
-    from .report import RenderOptions
-    from .report.html import render_html
-    from .report.json_report import render_json
-    from .report.sarif import render_sarif
-    from .report.terminal import render_terminal
-    from .report.writer import write_report
 
-    if args.show_secrets:
-        print(
-            "warning: --show-secrets reveals masked secret values; keep the output private.",
-            file=sys.stderr,
-        )
     if args.online:
         print(
             "note: --online contacts api.osv.dev with package name+version only "
@@ -1547,7 +1509,7 @@ def _run_scan(args: argparse.Namespace) -> int:
     if args.inspect_live_tools:
         _disclose_live_tools(args)
 
-    report = scan(
+    return scan(
         roots=args.root,
         online=args.online,
         inspect_token_stores=args.inspect_token_stores,
@@ -1563,6 +1525,67 @@ def _run_scan(args: argparse.Namespace) -> int:
         tools_json_targets=tuple(args.tools_json),
         now_epoch=now_epoch,
     )
+
+
+def _run_atlas(args: argparse.Namespace) -> int:
+    """The framework-mapping command (Tier 2). A citation view over scan."""
+    # Imported lazily so the default/help path stays light and import-isolated.
+    from .atlas.render import render_json_atlas, render_terminal_atlas, render_terminal_matrix
+    from .report import RenderOptions
+    from .report.writer import write_report
+
+    if args.matrix:
+        print(render_terminal_matrix(), end="")
+        return 0
+
+    report = _inspected_scan(args)
+    opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
+
+    print(render_terminal_atlas(report, opts), end="")
+    if args.json is not None:
+        write_report(args.json, render_json_atlas(report, opts))
+        print(f"wrote JSON atlas: {args.json}", file=sys.stderr)
+
+    # Same gate semantics as scan: the atlas is a view over the same findings.
+    return _exit_code(report, args.fail_on)
+
+
+def _run_inventory(args: argparse.Namespace) -> int:
+    """The AI/MCP asset-inventory command (Tier 1). Observes; never judges."""
+    # Imported lazily so the default/help path stays light and import-isolated.
+    from .inventory import collect_inventory
+    from .inventory.render import render_json_inventory, render_terminal_inventory
+    from .report import RenderOptions
+    from .report.writer import write_report
+
+    inventory = collect_inventory(roots=args.root, probe=not args.no_probe)
+    opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
+
+    print(render_terminal_inventory(inventory, opts), end="")
+    if args.json is not None:
+        write_report(args.json, render_json_inventory(inventory, opts))
+        print(f"wrote JSON inventory: {args.json}", file=sys.stderr)
+
+    # Inventory is an observation, not a gate: it always exits 0.
+    return 0
+
+
+def _run_scan(args: argparse.Namespace) -> int:
+    """The localhost scan command (default)."""
+    # Imported lazily so the default/help path stays light and import-isolated.
+    from .report import RenderOptions
+    from .report.html import render_html
+    from .report.json_report import render_json
+    from .report.sarif import render_sarif
+    from .report.terminal import render_terminal
+    from .report.writer import write_report
+
+    if args.show_secrets:
+        print(
+            "warning: --show-secrets reveals masked secret values; keep the output private.",
+            file=sys.stderr,
+        )
+    report = _inspected_scan(args)
     report = _apply_acceptance_ledger(report, args.root)
     opts = RenderOptions(
         show_secrets=args.show_secrets,
