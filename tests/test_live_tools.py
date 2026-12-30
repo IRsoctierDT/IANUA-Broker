@@ -370,6 +370,7 @@ def test_opt_in_scan_reports_live_server_with_tool_fingerprints(tmp_path: Path) 
     assert {f.id for f in server.findings} == {
         "LIVE-TOOL-HIDDEN-UNICODE",
         "LIVE-TOOL-INJECTION-TEXT",
+        "LIVE-TOOLS-UNAUTHENTICATED",  # the capture sent no credentials
     }
     assert report.overall_grade in {"D", "F"}
 

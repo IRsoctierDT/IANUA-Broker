@@ -37,6 +37,20 @@ def secret_str(fp: SecretFingerprint | None, opts: RenderOptions) -> str | None:
     return f"[redacted {base}]"
 
 
+def acceptance_dict(acceptance: Acceptance) -> dict[str, object]:
+    """An acceptance as a JSON object, shared by the scan and atlas JSON views.
+
+    ``expired`` is precomputed by the CLI, so the output stays byte-stable.
+    """
+    return {
+        "owner": acceptance.owner,
+        "accepted": acceptance.accepted,
+        "expires": acceptance.expires,
+        "reason": acceptance.reason,
+        "expired": acceptance.expired,
+    }
+
+
 def acceptance_str(acceptance: Acceptance) -> str:
     """Render an acceptance annotation — quiet while valid, loud once expired."""
     if acceptance.expired:

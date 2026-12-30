@@ -95,16 +95,18 @@ def render_options() -> str:
 
 def render_checks() -> str:
     """Every check id the scanner can emit, with its framework citations."""
-    from mcpscan.atlas import MAPPINGS, Framework, framework_label
+    from mcpscan.atlas import MAPPINGS, Framework, cvss_variants, framework_label
 
     frameworks = list(Framework)
-    header = "| Check | " + " | ".join(framework_label(f) for f in frameworks) + " |"
-    rows = [header, "|---" * (len(frameworks) + 1) + "|"]
+    header = "| Check | " + " | ".join(framework_label(f) for f in frameworks) + " | CVSS v3.1 |"
+    rows = [header, "|---" * (len(frameworks) + 2) + "|"]
     for check_id in sorted(MAPPINGS):
         cells = []
         for framework in frameworks:
             refs = [r.ref for r in MAPPINGS[check_id] if r.framework is framework]
             cells.append(", ".join(refs) or "—")
+        scores = [f"{s.score:.1f}" for s in cvss_variants(check_id)]
+        cells.append(" / ".join(scores) or "—")
         rows.append(f"| `{check_id}` | " + " | ".join(cells) + " |")
     return "\n".join(rows) + "\n"
 

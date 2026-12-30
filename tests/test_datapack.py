@@ -417,9 +417,10 @@ def test_default_scan_is_builtin_and_byte_identical(tmp_path: Path) -> None:
 
 
 def test_default_scan_schema_version_unchanged(tmp_path: Path) -> None:
-    # Feature D adds no scan-JSON field, so the schema version does NOT bump.
+    # Feature D adds no scan-JSON field, so it does not bump the schema version
+    # (1.2 is the optional per-finding "cvss" object; see mcpscan.atlas.cvss).
     report = scan(roots=[tmp_path], system="Linux", env={}, enumerate_sockets=False)
-    assert report.schema_version == "1.1"
+    assert report.schema_version == "1.2"
 
 
 def test_scan_with_installed_store_pack_flags_custom_secret(tmp_path: Path) -> None:
