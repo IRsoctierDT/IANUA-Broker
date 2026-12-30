@@ -26,17 +26,16 @@ offline by default, deterministic and fail-closed.
 | `R-LIVE-STDIO` | 1.8.0 | `--spawn-stdio NAME=IMAGE@sha256:…`: operator-supplied, digest-pinned image run in the ADR-18 sandbox |
 | `R-LIVE-TOOLS-JSON` | 1.11.0 | `--tools-json [NAME=]PATH`: a saved `tools/list` checked and pinned offline |
 | `R-STATUS-SYNC` | merged (#147, #149) | `STATUS.yaml`/`STATUS.md` release pointer bumped by release-please and asserted against `pyproject.toml`. The `updated` date is still set by hand |
+| `R-SKILL-CONTENT` | 1.12.0 | `--inspect-skill-content`: static checks over `SKILL.md`, `.claude/agents`, `.claude/commands`, plugin manifests and hook declarations (T-701). Claude Code layout only; fixed shapes, not a safety verdict |
+| `R-SERVER-SOURCE` | 1.12.0 | `--inspect-server-source`: `ast` checks of local Python MCP server source for tool parameters reaching a shell, `eval`/`exec`, an unconfined path or an unrestricted fetch (T-702). Python servers launched from a local `.py` file only; per-function analysis; accuracy not measured on a labelled corpus |
+| `R-ATLAS-OWASP-MCP` | 1.13.0 | `atlas` cites the OWASP MCP Top 10 (2025 list) alongside the other frameworks (T-901). The list was a beta release when mapped; MCP09 and MCP10 have no check behind them |
+| `R-AUTH-ANON-LISTING` | 1.13.0 | `LIVE-TOOLS-UNAUTHENTICATED` under `--inspect-live-tools`: the server listed its tools to a client that sent no credentials; High when the same port is also bound beyond loopback (T-902). Loopback HTTP targets only; `tools/call` and `Origin` validation are not tested; `mcpscan lan` does not run it |
+| `R-ATLAS-OPT-IN` | 1.13.0 | `atlas` honours the same opt-in inspection flags as `scan`, with the same disclosures, and applies the `.mcpscan-accept.json` ledger so both `--fail-on` gates agree (T-903). Atlas JSON `schema_version` is `1.1` (optional `acceptance` and `cvss` objects per finding, plus `cvss_matrix`) |
+| `R-CVSS-BASE` | 1.13.0 | CVSS v3.1 base score per finding in `atlas`, the HTML report and `scan --json`: one mcpscan-assigned vector per check id, score computed from the vector (T-904). Assigned by mcpscan, not by an authority; 17 check ids are deliberately unscored; no v4.0; SARIF `security-severity`, grades and `--fail-on` still use severity. Scan JSON `schema_version` is `1.2` |
 
 ## Built, not yet released
 
-| ID | Change | Limits |
-|---|---|---|
-| `R-SKILL-CONTENT` | `--inspect-skill-content`: static checks over `SKILL.md`, `.claude/agents`, `.claude/commands`, plugin manifests and hook declarations (T-701) | Claude Code layout only; fixed shapes, not a safety verdict |
-| `R-ATLAS-OWASP-MCP` | `atlas` cites the OWASP MCP Top 10 (2025 list) alongside the other frameworks | The list was a beta release when mapped; MCP09 and MCP10 have no check behind them |
-| `R-AUTH-ANON-LISTING` | `LIVE-TOOLS-UNAUTHENTICATED` under `--inspect-live-tools`: the server listed its tools to a client that sent no credentials; High when the same port is also bound beyond loopback | Loopback HTTP targets only; `tools/call` and `Origin` validation are not tested; `mcpscan lan` does not run it |
-| `R-ATLAS-OPT-IN` | `atlas` honours the same opt-in inspection flags as `scan`, with the same disclosures, and applies the `.mcpscan-accept.json` ledger so both `--fail-on` gates agree | Atlas JSON `schema_version` is now `1.1` (optional `acceptance` and `cvss` objects per finding, plus `cvss_matrix`) |
-| `R-CVSS-BASE` | CVSS v3.1 base score per finding in `atlas`, the HTML report and `scan --json`: one mcpscan-assigned vector per check id, score computed from the vector | Assigned by mcpscan, not by an authority; 17 check ids are deliberately unscored; no v4.0; SARIF `security-severity`, grades and `--fail-on` still use severity |
-| `R-SERVER-SOURCE` | `--inspect-server-source`: `ast` checks of local Python MCP server source for tool parameters reaching a shell, `eval`/`exec`, an unconfined path or an unrestricted fetch (T-702) | Python servers launched from a local `.py` file only; per-function analysis; accuracy not measured on a labelled corpus |
+Nothing as of 1.13.0 (2026-12-30).
 
 ## Open
 
@@ -54,9 +53,9 @@ record ADR-19.
 
 | ID | Pri | MVP |
 |---|---|---|
-| `R-GOV-HISTORY` | P1 — **landed** | `mcpscan history --record PATH` / `--store PATH`: opt-in, operator-named, hash-chained store of dated snapshots; first/last seen per asset, server, tool and finding; verified in full and fail-closed on every use (ADR-19) |
-| `R-GOV-HISTORY-DRIFT` | P1 — **landed** | `history --from N --to M` and drift-on-record, reusing `drift.diff` unchanged; `--fail-on-regression` |
-| `R-GOV-LEAST-PRIVILEGE` | P1 — **landed** | `LP-AUTOAPPROVE-DESTRUCTIVE` / `LP-AUTOAPPROVE-WRITE` / `LP-GRANT-UNUSED`: auto-approval grants joined to a named tool list's own annotations; least-privilege section in `trust --tools-json` |
+| `R-GOV-HISTORY` | P1 — **released 1.12.0** | `mcpscan history --record PATH` / `--store PATH`: opt-in, operator-named, hash-chained store of dated snapshots; first/last seen per asset, server, tool and finding; verified in full and fail-closed on every use (ADR-19) |
+| `R-GOV-HISTORY-DRIFT` | P1 — **released 1.12.0** | `history --from N --to M` and drift-on-record, reusing `drift.diff` unchanged; `--fail-on-regression` |
+| `R-GOV-LEAST-PRIVILEGE` | P1 — **released 1.12.0** | `LP-AUTOAPPROVE-DESTRUCTIVE` / `LP-AUTOAPPROVE-WRITE` / `LP-GRANT-UNUSED`: auto-approval grants joined to a named tool list's own annotations; least-privilege section in `trust --tools-json` |
 | `R-GOV-HISTORY-SIGN` | P2 | Verify a detached signature over the history store, reusing the baseline channel under its own namespace |
 | `R-GOV-SCHEDULE-RECORD` | P2 | `schedule` units that run `history --record` |
 | `R-GOV-ATB-CHAIN-CONTRACT` | blocked | IANUA / ATB audit-chain contract (other repositories). Needs owner decisions: `chain_checkpoint` after log rotation; audit-first vs direct patches |
