@@ -1,117 +1,98 @@
-# For most projects, this workflow file will not need changing; you simply need
-# to commit it to your repository.
-#
-# You may wish to alter this file to override the set of languages analyzed,
-# or to provide custom queries or build logic.
-#
-# ******** NOTE ********
-# We have attempted to detect the languages in your repository. Please check
-# the `language` matrix defined below to confirm you have the correct set of
-# supported CodeQL languages.
-#
 name: "CodeQL Advanced"
 
+# CodeQL *advanced* setup: semantic security analysis of the Python source and
+# of the GitHub Actions workflows themselves.
+#
+# Triggers
+#   pull_request       a finding blocks the change that introduces it, rather
+#                      than landing on main and being reported afterwards.
+#   push (main)        keeps the default branch's alert set current, and is what
+#                      closes an alert once its fix merges.
+#   schedule           re-scans unchanged code against newly published queries.
+#   workflow_dispatch  on-demand re-scan, e.g. after a settings change.
+#
+# Two repository settings this file depends on and cannot enforce itself:
+#
+#   1. Code scanning is a GitHub Advanced Security feature: free on a public
+#      repository, unavailable on a private personal one, where every run fails
+#      with "Code scanning is not enabled for this repository". The analyze job
+#      is therefore guarded on visibility, like mcpscan.yml and
+#      dependency-review.yml: it skips (neutral) while the repo is private and
+#      self-activates when it is public. While private, SAST/SCA stay covered
+#      by bandit + pip-audit in ci.yml.
+#
+#   2. GitHub's CodeQL *default* setup must stay OFF (Settings -> Advanced
+#      Security -> Code scanning). With both enabled, the analysis itself
+#      succeeds but the upload is rejected and the run goes red with "CodeQL
+#      analyses from advanced configurations cannot be processed when the
+#      default setup is enabled".
 on:
-  # PRs are scanned before merge: a finding should block the change that
-  # introduces it rather than land on main and be reported afterwards.
-  #
-  # The push runs keep the default branch's alert set current (and are what
-  # dismiss alerts once a fix merges); the weekly schedule re-scans unchanged
-  # code against newly published queries.
-  #
-  # Code scanning is a GitHub Advanced Security feature: free on a public
-  # repository, unavailable on a private personal one, where every run fails
-  # with "Code scanning is not enabled for this repository". The analyze job is
-  # therefore guarded on visibility, like mcpscan.yml and dependency-review.yml:
-  # it skips (neutral) while the repo is private and self-activates when it is
-  # public. While private, SAST/SCA stay covered by bandit + pip-audit in ci.yml.
-  # This is the advanced setup: GitHub's CodeQL *default* setup must stay off,
-  # since running both fails the advanced run with a configuration error.
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
   schedule:
     - cron: '24 12 * * 2'
+  workflow_dispatch:
+
+# Least privilege: the workflow token starts with nothing, and the one job
+# below is granted exactly what it uses.
+permissions: {}
+
+# A newer push to the same PR supersedes the scan in flight. Runs on main and
+# on the schedule are never cancelled: each one updates the alert set.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
+    # Keep this name stable: it is the status-check context a branch ruleset
+    # would require ("Analyze (python)", "Analyze (actions)").
     name: Analyze (${{ matrix.language }})
-    # Runner size impacts CodeQL analysis time. To learn more, please see:
-    #   - https://gh.io/recommended-hardware-resources-for-running-codeql
-    #   - https://gh.io/supported-runners-and-hardware-resources
-    #   - https://gh.io/using-larger-runners (GitHub.com only)
-    # Consider using larger runners or machines with greater resources for possible analysis time improvements.
-    runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}
-    # See the note under `on:`. Scheduled runs carry the repository object in
-    # their payload too, so the weekly scan is gated the same way.
+    runs-on: ubuntu-latest
+    # Fail fast on a hung analysis instead of holding a runner for the 6 h
+    # default. A normal run of either language finishes in a few minutes.
+    timeout-minutes: 30
+    # See setting 1 under `on:`. Scheduled and manual runs carry the repository
+    # object in their payload too, so every trigger is gated the same way.
     if: github.event.repository.visibility == 'public'
     permissions:
-      # required for all workflows
+      # upload the analysis to code scanning
       security-events: write
-
-      # required to fetch internal or private CodeQL packs
-      packages: read
-
-      # only required for workflows in private repositories
-      actions: read
+      # check out the repository
       contents: read
+      # Deliberately absent: `packages: read` (only for private CodeQL packs,
+      # none are used) and `actions: read` (only needed on a private
+      # repository, where this job does not run).
 
     strategy:
       fail-fast: false
       matrix:
         include:
+        # Both are interpreted/declarative, so no build is needed. To add a
+        # language, see
+        # https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning
         - language: actions
           build-mode: none
         - language: python
           build-mode: none
-        # CodeQL supports the following values keywords for 'language': 'actions', 'c-cpp', 'csharp', 'go', 'java-kotlin', 'javascript-typescript', 'python', 'ruby', 'rust', 'swift'
-        # Use `c-cpp` to analyze code written in C, C++ or both
-        # Use 'java-kotlin' to analyze code written in Java, Kotlin or both
-        # Use 'javascript-typescript' to analyze code written in JavaScript, TypeScript or both
-        # To learn more about changing the languages that are analyzed or customizing the build mode for your analysis,
-        # see https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning.
-        # If you are analyzing a compiled language, you can modify the 'build-mode' for that language to customize how
-        # your codebase is analyzed, see https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/codeql-code-scanning-for-compiled-languages
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # Nothing here pushes; keep the token out of the workspace's git config.
+        persist-credentials: false
 
-    # Add any setup steps before running the `github/codeql-action/init` action.
-    # This includes steps like installing compilers or runtimes (`actions/setup-node`
-    # or others). This is typically only required for manual builds.
-    # - name: Setup runtime (example)
-    #   uses: actions/setup-example@v1
-
-    # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         languages: ${{ matrix.language }}
         build-mode: ${{ matrix.build-mode }}
-        # If you wish to specify custom queries, you can do so here or in a config file.
-        # By default, queries listed here will override any specified in a config file.
-        # Prefix the list here with "+" to use these queries and those in the config file.
-
-        # For more details on CodeQL's query packs, refer to: https://docs.github.com/en/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/configuring-code-scanning#using-queries-in-ql-packs
-        # queries: security-extended,security-and-quality
-
-    # If the analyze step fails for one of the languages you are analyzing with
-    # "We were unable to automatically build your code", modify the matrix above
-    # to set the build mode to "manual" for that language. Then modify this step
-    # to build your code.
-    # ℹ️ Command-line programs to run using the OS shell.
-    # 📚 See https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#jobsjob_idstepsrun
-    - name: Run manual build steps
-      if: matrix.build-mode == 'manual'
-      shell: bash
-      run: |
-        echo 'If you are using a "manual" build mode for one or more of the' \
-          'languages you are analyzing, replace this with the commands to build' \
-          'your code, for example:'
-        echo '  make bootstrap'
-        echo '  make release'
-        exit 1
+        # `security-extended` = the default suite plus lower-precision security
+        # queries. Chosen over `security-and-quality`, whose maintainability
+        # queries duplicate ruff/mypy and would bury security findings.
+        queries: security-extended
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
