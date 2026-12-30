@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 
+from ..atlas.cvss import cvss_for
 from ..domain import Report
 from . import RenderOptions, display_path
 from .common import acceptance_dict, ordered_findings, server_grade
@@ -48,6 +49,11 @@ def report_to_dict(report: Report, opts: RenderOptions | None = None) -> dict[st
             if finding.acceptance is not None:
                 # Optional since schema_version 1.1: a named-human acceptance.
                 entry["acceptance"] = acceptance_dict(finding.acceptance)
+            score = cvss_for(finding)
+            if score is not None:
+                # Optional since schema_version 1.2: an mcpscan-assigned CVSS
+                # v3.1 base score, absent where none is assigned (atlas.cvss).
+                entry["cvss"] = score.to_dict()
             findings.append(entry)
         servers.append(
             {

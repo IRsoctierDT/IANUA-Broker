@@ -1497,7 +1497,7 @@ def test_scan_json_carries_acceptance_and_schema_bump(
     rc = main(["scan", "--root", str(tmp_path), "--json", str(dest)])
     assert rc == 0
     payload = json.loads(dest.read_text(encoding="utf-8"))
-    assert payload["schema_version"] == "1.1"  # the one coordinated bump
+    assert payload["schema_version"] == "1.2"  # the one coordinated bump
     finding = payload["servers"][0]["findings"][0]
     assert finding["acceptance"] == {
         "owner": "Jane Doe",

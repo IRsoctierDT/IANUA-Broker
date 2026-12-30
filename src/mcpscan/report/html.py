@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from html import escape
 
+from ..atlas.cvss import cvss_for, unscored_reason
 from ..atlas.model import framework_label, refs_for
 from ..domain import Dimension, Finding, Report, Server, Severity
 from . import SEVERITY_ORDER, RenderOptions, inert_text
@@ -272,6 +273,19 @@ def _server_facts(server: Server) -> str:
     return f'<div class="facts">{"".join(chips)}</div>'
 
 
+def _cvss(finding: Finding) -> str:
+    """The mcpscan-assigned CVSS base score, or the reason there is none."""
+    label = '<div class="label">CVSS v3.1 base · assigned by mcpscan</div>'
+    score = cvss_for(finding)
+    if score is None:
+        reason = unscored_reason(finding.id) or "no score assigned"
+        return f'{label}<div class="meta unmapped">not scored: {escape(reason)}</div>'
+    return (
+        f'{label}<div class="meta">{score.score:.1f} {escape(score.rating)} '
+        f"<code>{escape(score.vector)}</code></div>"
+    )
+
+
 def _citations(finding: Finding) -> str:
     """The frameworks this check id maps to, from the atlas's static table.
 
@@ -307,6 +321,7 @@ def _finding_detail(finding: Finding, opts: RenderOptions) -> str:
     ]
     if finding.acceptance is not None:
         right.append(f'<div class="meta">accept: {_safe(acceptance_str(finding.acceptance))}</div>')
+    right.append(_cvss(finding))
     right.append(_citations(finding))
     return (
         '<div class="finding">'

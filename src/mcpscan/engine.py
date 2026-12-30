@@ -109,7 +109,9 @@ from .scoring import dimension_grades, grade_server, worst_grade
 
 # "1.1": findings gained the optional "acceptance" object (Wave 1 Feature D —
 # named-human, expiring risk acceptances; see mcpscan.acceptance).
-SCHEMA_VERSION = "1.1"
+# "1.2": the JSON report's findings gained the optional "cvss" object
+# (mcpscan-assigned CVSS v3.1 base score; see mcpscan.atlas.cvss).
+SCHEMA_VERSION = "1.2"
 
 # (name, version, ecosystem) -> (vuln_ids, any_critical)
 OsvFetch = Callable[[str, str, str], "tuple[tuple[str, ...], bool]"]
