@@ -1452,7 +1452,8 @@ def _run_atlas(args: argparse.Namespace) -> int:
         print(render_terminal_matrix(), end="")
         return 0
 
-    report = _inspected_scan(args)
+    # Same ledger as scan, so the two gates agree on what a named human accepted.
+    report = _apply_acceptance_ledger(_inspected_scan(args), args.root)
     opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
 
     print(render_terminal_atlas(report, opts), end="")
@@ -1460,7 +1461,8 @@ def _run_atlas(args: argparse.Namespace) -> int:
         write_report(args.json, render_json_atlas(report, opts))
         print(f"wrote JSON atlas: {args.json}", file=sys.stderr)
 
-    # Same gate semantics as scan: the atlas is a view over the same findings.
+    # Same gate semantics as scan: the atlas is a view over the same findings,
+    # and an unexpired acceptance relaxes the gate here exactly as it does there.
     return _exit_code(report, args.fail_on)
 
 

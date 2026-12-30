@@ -1381,6 +1381,73 @@ def test_scan_expired_acceptance_gates_again_and_is_loud(
     assert "acceptance EXPIRED (Jane Doe, expired 2020-01-01)" in capsys.readouterr().out
 
 
+def test_atlas_accepted_finding_passes_gate_like_scan(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    _quiet_sockets(monkeypatch)
+    _write_dangerous_scope_config(tmp_path)
+    assert main(["atlas", "--root", str(tmp_path)]) == 1  # no ledger: HIGH blocks
+    _write_ledger(tmp_path, _accept_entry())
+    capsys.readouterr()
+    dest = tmp_path / "atlas.json"
+    rc = main(["atlas", "--root", str(tmp_path), "--json", str(dest)])
+    assert rc == main(["scan", "--root", str(tmp_path)]) == 0  # the two gates agree
+    out = capsys.readouterr().out
+    assert "SCOPE-DANGEROUS-ALLOW" in out
+    assert "accept: [ACCEPTED until 2999-01-01 by Jane Doe]" in out
+    assert "MITRE ATT&CK T1059" in out  # still cited: acceptance hides nothing
+    payload = json.loads(dest.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == "1.1"
+    (finding,) = [f for f in payload["findings"] if f["id"] == "SCOPE-DANGEROUS-ALLOW"]
+    assert finding["acceptance"] == {
+        "owner": "Jane Doe",
+        "accepted": "2026-08-11",
+        "expires": "2999-01-01",
+        "reason": "CI runner is ephemeral",
+        "expired": False,
+    }
+    assert finding["mappings"]
+
+
+def test_atlas_expired_acceptance_gates_again_and_is_loud(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    _quiet_sockets(monkeypatch)
+    _write_dangerous_scope_config(tmp_path)
+    _write_ledger(tmp_path, _accept_entry(expires="2020-01-01"))
+    assert main(["atlas", "--root", str(tmp_path)]) == 1
+    assert "acceptance EXPIRED (Jane Doe, expired 2020-01-01)" in capsys.readouterr().out
+
+
+def test_atlas_refused_or_malformed_ledger_never_relaxes_the_gate(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    _quiet_sockets(monkeypatch)
+    _write_dangerous_scope_config(tmp_path)
+    (tmp_path / ".mcpscan-accept.json").write_text("{not json", encoding="utf-8")
+    assert main(["atlas", "--root", str(tmp_path)]) == 1  # fail closed
+    captured = capsys.readouterr()
+    assert "malformed acceptance ledger" in captured.err
+    assert "accept:" not in captured.out
+
+
+def test_atlas_json_without_ledger_has_no_acceptance_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _quiet_sockets(monkeypatch)
+    _write_dangerous_scope_config(tmp_path)
+    dest = tmp_path / "atlas.json"
+    main(["atlas", "--root", str(tmp_path), "--json", str(dest)])
+    payload = json.loads(dest.read_text(encoding="utf-8"))
+    assert payload["findings"] and all("acceptance" not in f for f in payload["findings"])
+
+
 def test_scan_non_tool_scope_acceptance_is_ignored_with_warning(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

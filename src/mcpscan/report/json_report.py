@@ -13,7 +13,7 @@ import json
 
 from ..domain import Report
 from . import RenderOptions, display_path
-from .common import ordered_findings, server_grade
+from .common import acceptance_dict, ordered_findings, server_grade
 
 TOOL_NAME = "ianua-broker"
 
@@ -47,14 +47,7 @@ def report_to_dict(report: Report, opts: RenderOptions | None = None) -> dict[st
                 entry["secret"] = secret
             if finding.acceptance is not None:
                 # Optional since schema_version 1.1: a named-human acceptance.
-                # "expired" is precomputed by the CLI so this stays byte-stable.
-                entry["acceptance"] = {
-                    "owner": finding.acceptance.owner,
-                    "accepted": finding.acceptance.accepted,
-                    "expires": finding.acceptance.expires,
-                    "reason": finding.acceptance.reason,
-                    "expired": finding.acceptance.expired,
-                }
+                entry["acceptance"] = acceptance_dict(finding.acceptance)
             findings.append(entry)
         servers.append(
             {

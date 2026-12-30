@@ -195,7 +195,7 @@ def test_json_atlas_is_stable_and_complete(
     first = render_json_atlas(report, RenderOptions())
     assert first == render_json_atlas(report, RenderOptions())  # byte-stable
     payload = json.loads(first)
-    assert payload["schema_version"] == "1.0"
+    assert payload["schema_version"] == "1.1"
     finding = payload["findings"][0]
     assert finding["id"] == "PIN-UNPINNED"
     assert any(m["ref"] == "AML.T0010" for m in finding["mappings"])

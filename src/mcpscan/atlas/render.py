@@ -19,7 +19,11 @@ import json
 
 from ..domain import Report
 from ..report import RenderOptions, display_path, inert_text
+from ..report.common import acceptance_dict, acceptance_str
 from .model import MAPPINGS, FrameworkRef, framework_label, refs_for
+
+# "1.1": findings gained the optional "acceptance" object.
+ATLAS_SCHEMA_VERSION = "1.1"
 
 
 def _ref_line(ref: FrameworkRef) -> str:
@@ -45,6 +49,10 @@ def render_terminal_atlas(report: Report, opts: RenderOptions) -> str:
                 f"  [{finding.severity.value.upper():8}] "
                 f"{inert_text(finding.id)}: {inert_text(finding.title)}"
             )
+            if finding.acceptance is not None:
+                lines.append(
+                    f"             accept: {inert_text(acceptance_str(finding.acceptance))}"
+                )
             refs = refs_for(finding.id)
             if not refs:
                 lines.append("             (no framework mapping)")
@@ -75,20 +83,23 @@ def _ref_to_dict(ref: FrameworkRef) -> dict[str, str]:
 
 def render_json_atlas(report: Report, opts: RenderOptions) -> str:
     """Stable JSON: mapped findings plus the full matrix for reference."""
-    findings = [
-        {
-            "id": f.id,
-            "severity": f.severity.value,
-            "title": f.title,
-            "server": display_path(s.id, opts),
-            "location": display_path(f.location.path, opts),
-            "mappings": [_ref_to_dict(r) for r in refs_for(f.id)],
-        }
-        for s in report.servers
-        for f in s.findings
-    ]
+    findings: list[dict[str, object]] = []
+    for s in report.servers:
+        for f in s.findings:
+            entry: dict[str, object] = {
+                "id": f.id,
+                "severity": f.severity.value,
+                "title": f.title,
+                "server": display_path(s.id, opts),
+                "location": display_path(f.location.path, opts),
+                "mappings": [_ref_to_dict(r) for r in refs_for(f.id)],
+            }
+            if f.acceptance is not None:
+                # Optional since schema_version 1.1, same shape as the scan JSON.
+                entry["acceptance"] = acceptance_dict(f.acceptance)
+            findings.append(entry)
     payload = {
-        "schema_version": "1.0",
+        "schema_version": ATLAS_SCHEMA_VERSION,
         "findings": findings,
         "matrix": {cid: [_ref_to_dict(r) for r in refs] for cid, refs in sorted(MAPPINGS.items())},
     }
