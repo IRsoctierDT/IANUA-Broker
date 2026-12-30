@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0](https://github.com/IRsoctierDT/IANUA-Broker/compare/ianua-broker-v1.12.0...ianua-broker-v1.13.0) (2026-12-30)
+
+
+### Features
+
+* **atlas:** add OWASP MCP Top 10 mapping, CVSS base scores and an unauthenticated-listing check ([#201](https://github.com/IRsoctierDT/IANUA-Broker/issues/201)) ([a47840e](https://github.com/IRsoctierDT/IANUA-Broker/commit/a47840e32aea25045b0aa283267cac7708e0bdb5))
+
 ## [1.12.0](https://github.com/IRsoctierDT/IANUA-Broker/compare/ianua-broker-v1.11.7...ianua-broker-v1.12.0) (2026-12-15)
 
 
