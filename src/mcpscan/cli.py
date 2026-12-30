@@ -642,9 +642,18 @@ def main(argv: list[str] | None = None) -> int:
         # Fail closed: a target alone must never look like an inspection happened.
         parser.error("--live-tools-target/--spawn-stdio require --inspect-live-tools")
 
-    if args.tools_json and args.command not in {"scan", "baseline", "diff", "history", "trust"}:
+    if args.tools_json and args.command not in {
+        "scan",
+        "atlas",
+        "baseline",
+        "diff",
+        "history",
+        "trust",
+    }:
         # Fail closed: an accepted-but-ignored manifest would look inspected.
-        parser.error("--tools-json is used only with scan, baseline, diff, history and trust")
+        parser.error(
+            "--tools-json is used only with scan, atlas, baseline, diff, history and trust"
+        )
     names = [name for name, _path in args.tools_json]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
@@ -1429,10 +1438,13 @@ def _run_update_datapack(args: argparse.Namespace) -> int:
 
 
 def _run_atlas(args: argparse.Namespace) -> int:
-    """The framework-mapping command (Tier 2). A citation view over scan."""
+    """The framework-mapping command (Tier 2). A citation view over scan.
+
+    Honours the same opt-in inspection flags as ``scan`` (and discloses them the
+    same way), so a finding ``scan`` can produce is never missing its citations.
+    """
     # Imported lazily so the default/help path stays light and import-isolated.
     from .atlas.render import render_json_atlas, render_terminal_atlas, render_terminal_matrix
-    from .engine import scan
     from .report import RenderOptions
     from .report.writer import write_report
 
@@ -1440,7 +1452,7 @@ def _run_atlas(args: argparse.Namespace) -> int:
         print(render_terminal_matrix(), end="")
         return 0
 
-    report = scan(roots=args.root, online=args.online)
+    report = _inspected_scan(args)
     opts = RenderOptions(absolute_paths=args.absolute_paths, home=str(Path.home()))
 
     print(render_terminal_atlas(report, opts), end="")
@@ -1472,22 +1484,16 @@ def _run_inventory(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_scan(args: argparse.Namespace) -> int:
-    """The localhost scan command (default)."""
+def _inspected_scan(args: argparse.Namespace) -> Report:
+    """Run the scan with every opt-in inspection the operator asked for.
+
+    Shared by ``scan`` and ``atlas`` so both see the same findings. Each opt-in
+    is disclosed on stderr before it runs; with no opt-in flag this is the
+    default offline scan and opens no connection.
+    """
     # Imported lazily so the default/help path stays light and import-isolated.
     from .engine import scan
-    from .report import RenderOptions
-    from .report.html import render_html
-    from .report.json_report import render_json
-    from .report.sarif import render_sarif
-    from .report.terminal import render_terminal
-    from .report.writer import write_report
 
-    if args.show_secrets:
-        print(
-            "warning: --show-secrets reveals masked secret values; keep the output private.",
-            file=sys.stderr,
-        )
     if args.online:
         print(
             "note: --online contacts api.osv.dev with package name+version only "
@@ -1547,7 +1553,7 @@ def _run_scan(args: argparse.Namespace) -> int:
     if args.inspect_live_tools:
         _disclose_live_tools(args)
 
-    report = scan(
+    return scan(
         roots=args.root,
         online=args.online,
         inspect_token_stores=args.inspect_token_stores,
@@ -1563,6 +1569,24 @@ def _run_scan(args: argparse.Namespace) -> int:
         tools_json_targets=tuple(args.tools_json),
         now_epoch=now_epoch,
     )
+
+
+def _run_scan(args: argparse.Namespace) -> int:
+    """The localhost scan command (default)."""
+    # Imported lazily so the default/help path stays light and import-isolated.
+    from .report import RenderOptions
+    from .report.html import render_html
+    from .report.json_report import render_json
+    from .report.sarif import render_sarif
+    from .report.terminal import render_terminal
+    from .report.writer import write_report
+
+    if args.show_secrets:
+        print(
+            "warning: --show-secrets reveals masked secret values; keep the output private.",
+            file=sys.stderr,
+        )
+    report = _inspected_scan(args)
     report = _apply_acceptance_ledger(report, args.root)
     opts = RenderOptions(
         show_secrets=args.show_secrets,

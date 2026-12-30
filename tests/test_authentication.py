@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from _live_mcp_server import FixtureServer, ServerBehaviour
 
-from mcpscan import engine
+from mcpscan import cli, engine
 from mcpscan.atlas import Framework, refs_for
 from mcpscan.checks.authentication import check_unauthenticated_listing
 from mcpscan.discovery.live_tools import LiveManifest, capture_manifest
@@ -170,3 +170,24 @@ def test_maps_to_owasp_mcp07() -> None:
     assert [(r.ref, r.title) for r in mcp] == [
         ("MCP07", "Insufficient Authentication & Authorization")
     ]
+
+
+def test_atlas_cites_mcp07_for_a_live_anonymous_server(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with FixtureServer() as srv:
+        target = f"127.0.0.1:{srv.port}/mcp"
+        cli.main(
+            [
+                "atlas",
+                "--root",
+                str(tmp_path),
+                "--inspect-live-tools",
+                "--live-tools-target",
+                target,
+            ]
+        )
+    captured = capsys.readouterr()
+    assert "note: --inspect-live-tools" in captured.err  # disclosed, as in scan
+    assert _ID in captured.out
+    assert "OWASP MCP Top 10 MCP07 — Insufficient Authentication & Authorization" in captured.out

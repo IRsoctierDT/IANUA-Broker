@@ -598,6 +598,11 @@ $ mcpscan atlas
              ↳ CIS Controls v8 Control 3 — Data Protection
 ```
 
+`atlas` takes the same opt-in inspection flags as `scan` (`--inspect-*`,
+`--live-tools-target`, `--spawn-stdio`, `--tools-json`, `--online`) and prints
+the same disclosure for each, so every finding `scan` can produce appears with
+its citations. With none of them it is the default offline scan.
+
 `--matrix` prints the full static check-id → framework table without scanning;
 `--json` emits mapped findings plus the matrix. The mapping table is
 deliberately conservative — a citation appears only where the technique/control
