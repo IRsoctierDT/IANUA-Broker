@@ -329,7 +329,7 @@ predictable, not speculative): `services/`, `packages/`, `docker/`, `infra/`
 | Workflow | Trigger | Purpose |
 |---|---|---|
 | `ci.yml` | PR, push | lint, format, types, SAST, tests+coverage, build (3 OS × 3 Py) |
-| `codeql.yml` | PR, push → main, weekly | CodeQL advanced setup: semantic security analysis (python + actions); public repos only |
+| `codeql.yml` | PR, push → main, weekly, manual | CodeQL advanced setup: semantic security analysis (python + actions), `security-extended` suite, least-privilege token; public repos only |
 | `mcpscan.yml` | PR, push → main | dogfood: mcpscan scans its own checkout and uploads SARIF to code scanning; public repos only |
 | `dependency-review.yml` | PR | block PRs that add vulnerable/incompatible deps |
 | `pr-title.yml` | PR | enforce Conventional Commit PR titles |
@@ -345,6 +345,16 @@ predictable, not speculative): `services/`, `packages/`, `docker/`, `infra/`
 >   CodeQL **default setup** must stay **off** (Settings → Code security): default
 >   + advanced conflict, and the advanced run fails with a configuration error
 >   (the three failures before 2026-10-23 recorded under T-601 in `STATUS.md`).
+>   The symptom is specific: analysis succeeds, then the upload is rejected with
+>   "CodeQL analyses from advanced configurations cannot be processed when the
+>   default setup is enabled". It recurred on 2026-12-28/29 (one PR run and the
+>   weekly scan), so check this setting first whenever both languages go red at
+>   the `Perform CodeQL Analysis` step.
+> - **CodeQL's token is scoped down.** `codeql.yml` grants nothing at workflow
+>   level and only `security-events: write` + `contents: read` on the job, checks
+>   out without persisting credentials, bounds the job with `timeout-minutes`,
+>   and runs the `security-extended` suite. `tests/test_ci_guards.py` fails a
+>   change that widens any of these.
 > - **Every job that needs Advanced Security** — CodeQL's `analyze`, the
 >   `mcpscan.yml` SARIF upload, and `dependency-review.yml` — carries
 >   `if: github.event.repository.visibility == 'public'`, so it skips (neutral)

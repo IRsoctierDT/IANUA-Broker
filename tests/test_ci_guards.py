@@ -24,6 +24,11 @@ and each failure surfaced only after the change had merged or the PR had run:
   default"). ``pr-title.yml`` hit this the moment the repository went public.
   The trigger runs with the base repository's token on fork-PR events, so
   workflows use ``pull_request`` with a read-only token instead.
+* **CodeQL runs least-privileged.** ``codeql.yml`` analyzes code a pull request
+  controls, so its token is scoped down: nothing at workflow level, only
+  ``security-events: write`` + ``contents: read`` on the job, no credentials
+  left in the checkout, a bounded runtime, and the ``security-extended`` suite.
+  Each is one deleted line away from silently reverting to a wider default.
 """
 
 from __future__ import annotations
@@ -297,3 +302,80 @@ def test_no_workflow_uses_pull_request_target(workflow: Path) -> None:
 )
 def test_trigger_parsing_covers_every_form(text: str, expected: set[str]) -> None:
     assert _triggers(yaml.safe_load(text)) == expected
+
+
+# --- invariant 5: the CodeQL workflow is least-privileged and bounded --------
+
+_CODEQL_WORKFLOW = _WORKFLOW_DIR / "codeql.yml"
+_CODEQL_JOB_PERMISSIONS = {"security-events": "write", "contents": "read"}
+_CODEQL_QUERY_SUITE = "security-extended"
+
+
+def _codeql_workflow() -> dict[Any, Any]:
+    data = yaml.safe_load(_CODEQL_WORKFLOW.read_text(encoding="utf-8"))
+    assert isinstance(data, dict), f"{_CODEQL_WORKFLOW.name}: not a YAML mapping"
+    return data
+
+
+def _codeql_jobs() -> list[tuple[str, dict[str, Any]]]:
+    jobs = _codeql_workflow().get("jobs") or {}
+    return [(job_id, job) for job_id, job in jobs.items() if isinstance(job, dict)]
+
+
+def _steps_using(job: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
+    return [
+        s
+        for s in job.get("steps") or []
+        if isinstance(s, dict) and str(s.get("uses", "")).startswith(prefix)
+    ]
+
+
+def test_codeql_workflow_has_jobs() -> None:
+    # Fail closed: the per-job checks below would pass vacuously on no jobs.
+    assert _codeql_jobs(), f"{_CODEQL_WORKFLOW.name}: no jobs found"
+
+
+def test_codeql_workflow_token_starts_empty() -> None:
+    assert _codeql_workflow().get("permissions") == {}, (
+        f"{_CODEQL_WORKFLOW.name}: set workflow-level `permissions: {{}}` so a job "
+        f"added later gets no token scopes it did not ask for"
+    )
+
+
+def test_codeql_job_permissions_are_exactly_what_it_uses() -> None:
+    for job_id, job in _codeql_jobs():
+        assert job.get("permissions") == _CODEQL_JOB_PERMISSIONS, (
+            f"{_CODEQL_WORKFLOW.name} job '{job_id}': permissions must be exactly "
+            f"{_CODEQL_JOB_PERMISSIONS} (found: {job.get('permissions')!r})"
+        )
+
+
+def test_codeql_checkout_does_not_persist_credentials() -> None:
+    for job_id, job in _codeql_jobs():
+        checkouts = _steps_using(job, "actions/checkout@")
+        assert checkouts, f"{_CODEQL_WORKFLOW.name} job '{job_id}': no checkout step"
+        for step in checkouts:
+            assert (step.get("with") or {}).get("persist-credentials") is False, (
+                f"{_CODEQL_WORKFLOW.name} job '{job_id}': checkout must set "
+                f"`persist-credentials: false`"
+            )
+
+
+def test_codeql_job_runtime_is_bounded() -> None:
+    for job_id, job in _codeql_jobs():
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and 0 < timeout <= 60, (
+            f"{_CODEQL_WORKFLOW.name} job '{job_id}': set `timeout-minutes` (<= 60); "
+            f"the default lets a hung analysis hold a runner for 6 hours"
+        )
+
+
+def test_codeql_runs_the_extended_security_suite() -> None:
+    for job_id, job in _codeql_jobs():
+        inits = _steps_using(job, f"{_CODEQL_ACTION}/init@")
+        assert inits, f"{_CODEQL_WORKFLOW.name} job '{job_id}': no CodeQL init step"
+        for step in inits:
+            assert (step.get("with") or {}).get("queries") == _CODEQL_QUERY_SUITE, (
+                f"{_CODEQL_WORKFLOW.name} job '{job_id}': init must set "
+                f"`queries: {_CODEQL_QUERY_SUITE}`"
+            )
