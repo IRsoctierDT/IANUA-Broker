@@ -136,6 +136,7 @@ def test_owasp_mcp_representative_mappings() -> None:
         "SRC-SHELL-EXEC": "MCP05",
         "SKILL-INJECTION-TEXT": "MCP06",
         "BROKER-ABSENT": "MCP07",
+        "LIVE-TOOLS-UNAUTHENTICATED": "MCP07",
         "TELEMETRY-ABSENT": "MCP08",
     }
     for check_id, ref in expected.items():

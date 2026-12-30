@@ -22,8 +22,9 @@ mapping. Mapping policy — conservative by construction:
   final list ships. Two items have no row here, because no check establishes
   them: **MCP09** (Shadow MCP Servers) — the scanner does not know which
   servers an organisation has approved — and **MCP10** (Context Injection &
-  Over-Sharing). **MCP07** is cited only for a missing broker: the exposure
-  checks show a server is reachable, not that it fails to authenticate.
+  Over-Sharing). **MCP07** is cited for a missing broker and for a server that
+  listed its tools to a client presenting no credentials; the exposure checks
+  alone show a server is reachable, not that it fails to authenticate.
 """
 
 from __future__ import annotations
@@ -428,6 +429,16 @@ MAPPINGS: dict[str, tuple[FrameworkRef, ...]] = {
     "SRC-CODE-EVAL": (_CMD_INTERPRETER, _LLM_OUTPUT, _MCP_CMD_INJECTION, _RMF_MANAGE, _CIS_APPSEC),
     "SRC-PATH-UNCONFINED": (_LOCAL_DATA, _LLM_AGENCY, _RMF_MANAGE, _CIS_APPSEC),
     "SRC-SSRF-FETCH": (_PROXY, _LLM_AGENCY, _RMF_MANAGE, _CIS_APPSEC),
+    # A live server that answered the handshake and tools/list with no
+    # credentials presented (checks/authentication.py). T1190 as for the other
+    # exposure rows; CIS Control 6 is the access-control match.
+    "LIVE-TOOLS-UNAUTHENTICATED": (
+        _PUBLIC_FACING,
+        _ATLAS_PUBLIC,
+        _MCP_AUTHZ,
+        _RMF_MANAGE,
+        _CIS_ACCESS,
+    ),
     # Inspection health for the live surface, like CONFIG-UNREADABLE: an
     # un-inspected tool list is a defence-evasion gap.
     "LIVE-TOOLS-UNAVAILABLE": (_IMPAIR_DEFENSES, _RMF_MANAGE, _CIS_CONFIG),

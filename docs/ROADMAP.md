@@ -32,6 +32,8 @@ offline by default, deterministic and fail-closed.
 | ID | Change | Limits |
 |---|---|---|
 | `R-SKILL-CONTENT` | `--inspect-skill-content`: static checks over `SKILL.md`, `.claude/agents`, `.claude/commands`, plugin manifests and hook declarations (T-701) | Claude Code layout only; fixed shapes, not a safety verdict |
+| `R-ATLAS-OWASP-MCP` | `atlas` cites the OWASP MCP Top 10 (2025 list) alongside the other frameworks | The list was a beta release when mapped; MCP09 and MCP10 have no check behind them |
+| `R-AUTH-ANON-LISTING` | `LIVE-TOOLS-UNAUTHENTICATED` under `--inspect-live-tools`: the server listed its tools to a client that sent no credentials; High when the same port is also bound beyond loopback | Loopback HTTP targets only; `tools/call` and `Origin` validation are not tested; `mcpscan lan` does not run it |
 | `R-SERVER-SOURCE` | `--inspect-server-source`: `ast` checks of local Python MCP server source for tool parameters reaching a shell, `eval`/`exec`, an unconfined path or an unrestricted fetch (T-702) | Python servers launched from a local `.py` file only; per-function analysis; accuracy not measured on a labelled corpus |
 
 ## Open

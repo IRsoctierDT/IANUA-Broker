@@ -32,6 +32,7 @@ from .adapters.vscode import VSCodeAdapter
 from .adapters.windsurf import WindsurfAdapter
 from .adapters.zed import ZedAdapter
 from .checks import EnvFile, parse_env_text
+from .checks.authentication import check_unauthenticated_listing
 from .checks.broker import (
     BrokerManifest,
     BrokerParseError,
@@ -95,7 +96,12 @@ from .discovery.agent_content import (
 from .discovery.live_tools import LiveManifest, capture_manifest, fingerprint, load_tools_json
 from .discovery.process_env import iter_agent_process_envs, looks_like_agent
 from .discovery.server_source import MAX_FILES_PER_SERVER, entry_scripts, sibling_module
-from .discovery.sockets import EnumerationResult, enumerate_listening
+from .discovery.sockets import (
+    EnumerationResult,
+    ReachTier,
+    classify_reachability,
+    enumerate_listening,
+)
 from .discovery.stdio_sandbox import capture_sandboxed
 from .domain import Finding, Report, Server, ServerState
 from .io_safe import SafeReadError, safe_read_text
@@ -1120,7 +1126,13 @@ def scan(
         for name, path in sorted(set(tools_json_targets))
     ]
     if live:
-        servers.extend(_audit_live_tools(live, _least_privilege_findings(live, parsed_configs)))
+        servers.extend(
+            _audit_live_tools(
+                live,
+                _least_privilege_findings(live, parsed_configs),
+                ports_beyond_loopback=_ports_beyond_loopback(result),
+            )
+        )
 
     return _assemble_report(servers, online=online)
 
@@ -1148,6 +1160,21 @@ def _live_targets_from_sockets(
             continue
         targets.append((host, sock.port, "/mcp"))
     return targets
+
+
+def _ports_beyond_loopback(result: EnumerationResult | None) -> frozenset[int]:
+    """Ports with an observed listener on a non-loopback address (wildcard included).
+
+    Empty when sockets were not enumerated: the bind is then unknown, and the
+    authentication check reports the loopback case rather than assume exposure.
+    """
+    if result is None:
+        return frozenset()
+    return frozenset(
+        sock.port
+        for sock in result.sockets
+        if classify_reachability(sock.ip) is not ReachTier.LOOPBACK
+    )
 
 
 _NAMED_MANIFEST_SCHEMES = ("stdio://", "tools-json://")
@@ -1180,6 +1207,8 @@ def _least_privilege_findings(
 def _audit_live_tools(
     captured: Sequence[tuple[str, str | None, int | None, LiveManifest]],
     extra: Mapping[str, Sequence[Finding]] | None = None,
+    *,
+    ports_beyond_loopback: frozenset[int] = frozenset(),
 ) -> list[Server]:
     """Check each captured manifest (HTTP or sandboxed stdio); one Server each.
 
@@ -1191,6 +1220,10 @@ def _audit_live_tools(
     servers: list[Server] = []
     for server_id, host, port, manifest in captured:
         findings = check_live_manifest(manifest) + shadowing.get(manifest.url, [])
+        if host is not None:  # loopback HTTP capture; stdio and saved files have no listener
+            findings += check_unauthenticated_listing(
+                manifest, beyond_loopback=port in ports_beyond_loopback
+            )
         findings += list((extra or {}).get(server_id, ()))
         servers.append(
             Server(

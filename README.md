@@ -382,7 +382,17 @@ every tool's name, description, input/output schema strings and annotations:
 | `LIVE-TOOL-OVERSIZED-DESCRIPTION` | Medium | Descriptions over 64 KiB — unreadable in an approval dialog |
 | `LIVE-TOOL-DUPLICATE-NAME` | Medium | One server advertising two definitions under one name |
 | `LIVE-TOOL-SHADOW` | Medium | The same tool name exposed by two servers (cross-server shadowing) |
+| `LIVE-TOOLS-UNAUTHENTICATED` | Low / High | The server completed the handshake and listed its tools although mcpscan sent no credentials. High when the same port is also listening on a non-loopback address |
 | `LIVE-TOOLS-UNAVAILABLE` / `-INCOMPLETE` | Low | The manifest could not be (fully) inspected — reported, never silent |
+
+`LIVE-TOOLS-UNAUTHENTICATED` rests on one observation: the capture never sends
+an `Authorization` header or a cookie, so a `tools/list` result is proof the
+server answers a client that presents no identity. It does not establish that
+tool calls are unauthenticated too (mcpscan never invokes a tool) or that the
+server skips `Origin` validation; the finding says so. A server that answers
+`401`/`403` is not flagged — it appears as `LIVE-TOOLS-UNAVAILABLE`, because
+its tools were not inspected. Loopback HTTP targets only: `--spawn-stdio` and
+`--tools-json` have no listener to authenticate.
 
 **Targets** are every `--live-tools-target HOST:PORT[/PATH]` (loopback only;
 path defaults to `/mcp`) plus listening sockets owned by a process that
@@ -593,7 +603,9 @@ $ mcpscan atlas
 deliberately conservative — a citation appears only where the technique/control
 match is direct, NIST AI RMF stays at function level and CIS at control level;
 OWASP MCP Top 10 items no check establishes (MCP09 Shadow MCP Servers, MCP10
-Context Injection & Over-Sharing) are left uncited —
+Context Injection & Over-Sharing) are left uncited, and MCP07 is cited only
+where missing authentication or authorization was observed, not for a bind
+address —
 and it lives in one auditable data file
 ([`src/mcpscan/atlas/model.py`](https://github.com/IRsoctierDT/IANUA-Broker/blob/main/src/mcpscan/atlas/model.py)), with CI gating
 that every check id the scanner can emit has a mapping and no mapping outlives
@@ -633,6 +645,7 @@ from that same data file, so a new check appears here the moment it ships.
 | `LIVE-TOOL-OVERSIZED-DESCRIPTION` | T1027 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 |
 | `LIVE-TOOL-SHADOW` | T1656 | AML.T0051 | LLM06 | MCP03 | MANAGE | Control 16 |
 | `LIVE-TOOLS-INCOMPLETE` | T1562 | — | — | — | MANAGE | Control 4 |
+| `LIVE-TOOLS-UNAUTHENTICATED` | T1190 | AML.T0049 | — | MCP07 | MANAGE | Control 6 |
 | `LIVE-TOOLS-UNAVAILABLE` | T1562 | — | — | — | MANAGE | Control 4 |
 | `LP-AUTOAPPROVE-DESTRUCTIVE` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
 | `LP-AUTOAPPROVE-WRITE` | T1548 | — | LLM06 | MCP02 | MANAGE | Control 6 |
