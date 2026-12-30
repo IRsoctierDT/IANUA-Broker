@@ -4,29 +4,31 @@ Human-readable view of [`STATUS.yaml`](./STATUS.yaml) (the source of truth). Kee
 the two in sync when a ticket changes state. Tickets and acceptance criteria are
 defined in [`BACKLOG.md`](./BACKLOG.md); requirements in [`SPEC.md`](./SPEC.md).
 
-- **Updated:** 2026-12-08
+- **Updated:** 2026-12-30
 - **Released:** 1.13.0 (`ianua-broker` on PyPI) <!-- x-release-please-version -->
-- **Test coverage:** 96.40% combined statement + branch coverage — `branch =
+- **Test coverage:** 96.86% combined statement + branch coverage — `branch =
   true`, so this is the combined measure, not line coverage alone (gate:
   `fail_under = 90` in `pyproject.toml`). Measured on this tree on Linux,
-  Python 3.13: 2158 passed, 4 skipped (3 need a non-root user, 1 needs a
+  Python 3.13: 2491 passed, 5 skipped (4 need a non-root user, 1 needs a
   container runtime). CI runs the full OS × Python matrix; its figure can differ
   by OS-specific branches.
 
-## Where things stand (2026-12-08)
+## Where things stand (2026-12-30)
 
 Facts only; each line is checkable against the repo, PyPI or GitHub.
 
-- **Last release:** 1.11.7 on 2026-11-05 (a bug fix). The last feature release
-  was 1.11.0 on 2026-10-10. Commits on `main` since 1.11.7 are CI maintenance
-  and dependency bumps — no product change.
-- **Built but not released:** Sprint 7 (skill-content and server-source
-  checks). They exist in the source tree with tests; they are in no PyPI
-  release until release-please cuts one.
+- **Last release:** 1.13.0 on 2026-12-30, a feature release (Sprint 9). The
+  one before it was 1.12.0 on 2026-12-15 (Sprints 7 and 8).
+- **Built but not released:** nothing. The only commit on `main` after 1.13.0
+  is a CI dependency bump (#199) — no product change.
 - **Open tickets:** T-402 (the dogfood run on a physical lab has not been
-  done) and T-601 (a GitHub setting this repo cannot verify).
+  done), T-601 (a GitHub setting this repo cannot verify), T-805 and T-806
+  (not started), and T-807 (work in other repositories, blocked on owner
+  decisions).
 - **Not started:** `R-EXTRAS-SPLIT`, `R-NAME-CLARITY`. `R-ATB-TIP-EXPORT` is
   work in the agent-trust-broker repository, not this one.
+- **Not independently reviewed:** the CVSS vectors released in 1.13.0 (T-904)
+  were assigned by mcpscan and have not been reviewed by a second person.
 - **Adoption:** not measured by this tracker. "Done" below means implemented
   and tested here; it says nothing about external use.
 
@@ -50,7 +52,9 @@ Facts only; each line is checkable against the repo, PyPI or GitHub.
 | 4 | Online enrichment, integration & hardening | 🔄 in progress (T-402 🟡, T-407 ✅) |
 | 5 | Live tool surface: manifests, poisoning, drift | ✅ done |
 | 6 | Public release posture: scanning, dogfood, docs site | 🔄 in progress (T-601 🟡) |
-| 7 | Agent content & server source checks | ✅ done — unreleased |
+| 7 | Agent content & server source checks | ✅ done — released 1.12.0 |
+| 8 | Governance layer | 🔄 in progress (T-805 ⏳, T-806 ⏳, T-807 ⏳) |
+| 9 | Framework mappings, CVSS scoring and authentication | ✅ done — released 1.13.0 |
 
 ## Sprint 1 — Foundations & data model
 
@@ -185,13 +189,13 @@ blocked while it was private.
 
 ## Sprint 7 — Agent content & server source checks
 
-Two opt-in inspections, both static and read-only, off by default. **Unreleased:**
-in the source tree, in no PyPI release yet.
+Two opt-in inspections, both static and read-only, off by default. Released in
+1.12.0 (#188).
 
 | Ticket | Title | Owner | Status | Release | Evidence |
 |---|---|---|---|---|---|
-| T-701 | Static checks over skills, agents, commands, plugins and hooks | SEC/BE | ✅ | unreleased | `checks/skill_content.py`, `discovery/agent_content.py`, `tests/test_checks_skill_content.py`, `tests/test_agent_content_discovery.py`, `tests/test_engine_content_source.py` |
-| T-702 | Source checks of local Python MCP servers | SEC/BE | ✅ | unreleased | `checks/server_source.py`, `discovery/server_source.py`, `tests/test_checks_server_source.py`, `tests/test_engine_content_source.py` |
+| T-701 | Static checks over skills, agents, commands, plugins and hooks | SEC/BE | ✅ | 1.12.0 | `checks/skill_content.py`, `discovery/agent_content.py`, `tests/test_checks_skill_content.py`, `tests/test_agent_content_discovery.py`, `tests/test_engine_content_source.py` |
+| T-702 | Source checks of local Python MCP servers | SEC/BE | ✅ | 1.12.0 | `checks/server_source.py`, `discovery/server_source.py`, `tests/test_checks_server_source.py`, `tests/test_engine_content_source.py` |
 
 > **T-701 note:** `--inspect-skill-content` emits six check ids
 > (`SKILL-HIDDEN-UNICODE`, `SKILL-INJECTION-TEXT`, `SKILL-REMOTE-EXEC`,
@@ -216,7 +220,8 @@ in the source tree, in no PyPI release yet.
 Option B: governance on top of the scanner's discovery and audit engine. Gap
 analysis, scope and exclusions are in
 [`proposals/GOVERNANCE_LAYER.md`](proposals/GOVERNANCE_LAYER.md); the state
-decision is ADR-19. Not yet released.
+decision is ADR-19. T-801 to T-804 were released in 1.12.0 (#187); T-805 to
+T-807 are not started.
 
 | Ticket | Title | Owner | Status | Evidence |
 |---|---|---|---|---|
@@ -240,3 +245,37 @@ decision is ADR-19. Not yet released.
 > could not reach; ADR-17 keeps ATB code out of this repository. Open owner
 > decisions: how the dashboard treats an ATB `chain_checkpoint` after log
 > rotation, and audit-first versus direct patches.
+
+## Sprint 9 — Framework mappings, CVSS scoring and authentication
+
+Released in 1.13.0 (#201). Extends `atlas` and adds one check; nothing here
+changes a default scan's findings, grades or gate.
+
+| Ticket | Title | Owner | Status | Release | Evidence |
+|---|---|---|---|---|---|
+| T-901 | OWASP MCP Top 10 citations in atlas | SEC | ✅ | 1.13.0 | `atlas/model.py`, `tests/test_atlas.py` |
+| T-902 | Unauthenticated tool-listing check | SEC/BE | ✅ | 1.13.0 | `checks/authentication.py`, `engine.py`, `tests/test_authentication.py` |
+| T-903 | atlas parity with scan: opt-in inspections and acceptance ledger | BE | ✅ | 1.13.0 | `cli.py`, `atlas/render.py`, `tests/test_cli.py` |
+| T-904 | CVSS v3.1 base scores per finding | SEC | ✅ | 1.13.0 | `atlas/cvss.py`, `report/html.py`, `report/json_report.py`, `tests/test_cvss.py` |
+
+> **T-901 note:** 43 of 53 check ids cite an entry of the 2025 list, which was
+> a beta release when mapped. MCP09 (Shadow MCP Servers) and MCP10 (Context
+> Injection & Over-Sharing) are cited by no check; the bind and LAN exposure
+> checks deliberately carry no MCP entry rather than a loose one.
+> **T-902 note:** `LIVE-TOOLS-UNAUTHENTICATED` fires when a server completes
+> the `--inspect-live-tools` handshake and lists its tools although the client
+> sent no credentials: LOW on loopback, HIGH when the same port is also bound
+> beyond loopback. Loopback HTTP targets only. `tools/call` and `Origin`
+> validation are not tested, and `mcpscan lan` does not run it, so
+> authentication across the network is still unassessed.
+> **T-903 note:** `atlas` previously ignored the opt-in inspection flags and
+> the `.mcpscan-accept.json` ledger, so it could map fewer findings and gate
+> differently than `scan` on the same host. Both now share one code path.
+> Atlas JSON `schema_version` is `1.1`.
+> **T-904 note:** one vector per check id, assigned by mcpscan and not by any
+> authority; the score is computed from the vector with the FIRST v3.1 base
+> formula. 36 check ids are scored and 17 are deliberately unscored with a
+> stated reason. Shown in `atlas`, the HTML report and `scan --json`
+> (`schema_version` `1.2`). Grades, `--fail-on` and SARIF `security-severity`
+> still use severity. The vectors have not been reviewed by a second person.
+> No CVSS v4.0.

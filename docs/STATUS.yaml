@@ -20,13 +20,13 @@
 meta:
   product: IANUA-Broker (mcpscan)
   cli: mcpscan
-  updated: "2026-12-08"
+  updated: "2026-12-30"
   # Bumped by release-please (extra-files); the drift guard in
   # tests/test_status_sync.py asserts it matches pyproject.toml.
   release: "1.13.0" # x-release-please-version
   source_of_truth: docs/STATUS.yaml
   view: docs/STATUS.md
-  test_coverage: "96.40% combined statement+branch, measured on Linux / Python 3.13 (gate: fail_under=90 in pyproject.toml)"
+  test_coverage: "96.86% combined statement+branch, measured on Linux / Python 3.13 (gate: fail_under=90 in pyproject.toml)"
   status_values: [done, done_doc, partial, pending, unverified]
 
 sprints:
@@ -402,7 +402,7 @@ sprints:
           - tests/test_agent_content_discovery.py
           - tests/test_engine_content_source.py
         note: >-
-          Unreleased: in the source tree, in no PyPI release yet. Opt-in via
+          Released in 1.12.0 (#188). Opt-in via
           --inspect-skill-content; static and read-only. Six check ids
           (SKILL-HIDDEN-UNICODE, SKILL-INJECTION-TEXT, SKILL-REMOTE-EXEC,
           SKILL-TOOLS-UNRESTRICTED, HOOK-REMOTE-EXEC, HOOK-CREDENTIAL-PATH).
@@ -421,7 +421,7 @@ sprints:
           - tests/test_checks_server_source.py
           - tests/test_engine_content_source.py
         note: >-
-          Unreleased: in the source tree, in no PyPI release yet. Opt-in via
+          Released in 1.12.0 (#188). Opt-in via
           --inspect-server-source; parse-only, source is never imported or run.
           Four check ids (SRC-SHELL-EXEC, SRC-CODE-EVAL, SRC-PATH-UNCONFINED,
           SRC-SSRF-FETCH). Python only, and only servers launched from a local
@@ -451,7 +451,7 @@ sprints:
             tests/test_history.py,
           ]
         note: >-
-          The chain is unkeyed. It detects edits, reordering and truncation
+          Released in 1.12.0 (#187). The chain is unkeyed. It detects edits, reordering and truncation
           inside the file; a whole-file replacement or rollback is caught only
           when the operator pins the head hash with --expect-head. T-805 is the
           keyed follow-up.
@@ -466,6 +466,8 @@ sprints:
             src/mcpscan/cli.py,
             tests/test_history.py,
           ]
+        note: >-
+          Released in 1.12.0 (#187).
       - id: T-804
         title: Least-privilege analysis of auto-approval grants
         owner: SEC/BE
@@ -479,7 +481,8 @@ sprints:
             tests/test_least_privilege.py,
           ]
         note: >-
-          Findings need a tool list captured by server name (--tools-json
+          Released in 1.12.0 (#187). Findings need a tool list captured by
+          server name (--tools-json
           NAME=PATH or --spawn-stdio NAME=...). Unannotated tools raise nothing,
           and whether a server needs a credential is not claimed - neither is
           provable from configuration.
@@ -503,3 +506,62 @@ sprints:
           reach; ADR-17 keeps ATB code out of this repository. Open owner
           decisions: how the dashboard treats an ATB chain_checkpoint after log
           rotation, and audit-first versus direct patches.
+
+  - id: 9
+    name: "Framework mappings, CVSS scoring and authentication"
+    status: done
+    tickets:
+      - id: T-901
+        title: OWASP MCP Top 10 citations in atlas
+        owner: SEC
+        status: done
+        evidence: [src/mcpscan/atlas/model.py, tests/test_atlas.py]
+        note: >-
+          Released in 1.13.0 (#201). 43 of 53 check ids cite an entry of the
+          2025 list, which was a beta release when mapped. MCP09 (Shadow MCP
+          Servers) and MCP10 (Context Injection & Over-Sharing) are cited by no
+          check; the bind and LAN exposure checks deliberately carry no MCP
+          entry rather than a loose one.
+      - id: T-902
+        title: Unauthenticated tool-listing check
+        owner: SEC/BE
+        status: done
+        evidence:
+          [src/mcpscan/checks/authentication.py, src/mcpscan/engine.py, tests/test_authentication.py]
+        note: >-
+          Released in 1.13.0 (#201). LIVE-TOOLS-UNAUTHENTICATED fires when a
+          server completes the --inspect-live-tools handshake and lists its
+          tools although the client sent no credentials: LOW on loopback, HIGH
+          when the same port is also bound beyond loopback. Loopback HTTP
+          targets only. tools/call and Origin validation are not tested, and
+          mcpscan lan does not run it, so authentication across the network is
+          still unassessed.
+      - id: T-903
+        title: "atlas parity with scan: opt-in inspections and acceptance ledger"
+        owner: BE
+        status: done
+        evidence: [src/mcpscan/cli.py, src/mcpscan/atlas/render.py, tests/test_cli.py]
+        note: >-
+          Released in 1.13.0 (#201). atlas previously ignored the opt-in
+          inspection flags and the .mcpscan-accept.json ledger, so it could
+          map fewer findings and gate differently than scan on the same host.
+          Both now share one code path. Atlas JSON schema_version is 1.1.
+      - id: T-904
+        title: CVSS v3.1 base scores per finding
+        owner: SEC
+        status: done
+        evidence:
+          [
+            src/mcpscan/atlas/cvss.py,
+            src/mcpscan/report/html.py,
+            src/mcpscan/report/json_report.py,
+            tests/test_cvss.py,
+          ]
+        note: >-
+          Released in 1.13.0 (#201). One vector per check id, assigned by
+          mcpscan and not by any authority; the score is computed from the
+          vector with the FIRST v3.1 base formula. 36 check ids are scored and
+          17 are deliberately unscored with a stated reason. Shown in atlas,
+          the HTML report and scan --json (schema_version 1.2). Grades,
+          --fail-on and SARIF security-severity still use severity. The
+          vectors have not been reviewed by a second person. No CVSS v4.0.
