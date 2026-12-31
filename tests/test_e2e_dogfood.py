@@ -73,7 +73,7 @@ def dogfood_project(tmp_path: Path) -> Path:
     # placeholder key above, so nothing real is exposed. Static analysis flags
     # this as an overly permissive mode (CodeQL code-scanning alert #9); do not
     # tighten it to 0o600 or the test loses its point.
-    os.chmod(env_path, 0o644)
+    os.chmod(env_path, 0o644)  # group/world-readable -> CRED-PERMS
     return tmp_path
 
 
