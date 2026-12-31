@@ -50,6 +50,18 @@ _THRESHOLDS = {
 }
 
 
+# The values of ``atlas.model.Framework``, spelled out so building the parser
+# imports nothing extra; tests/test_compliance.py asserts the two stay equal.
+_COMPLIANCE_FRAMEWORKS = (
+    "mitre_attack",
+    "mitre_atlas",
+    "owasp_llm_top10",
+    "owasp_mcp_top10",
+    "nist_ai_rmf",
+    "cis_controls_v8",
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Construct the top-level argument parser."""
     parser = argparse.ArgumentParser(
@@ -67,6 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
             "scan",
             "inventory",
             "atlas",
+            "compliance",
             "trust",
             "graph",
             "baseline",
@@ -80,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "The action to run: 'scan' (localhost posture), 'inventory' (classified "
             "AI/MCP asset list), 'atlas' (findings mapped to security frameworks), "
+            "'compliance' (a scorecard of those findings per framework item), "
             "'trust' (per-agent Trust Score + risk relationships), 'graph' (AI "
             "attack-path graph: cross-server credential/tool-chaining), 'baseline' "
             "(write a posture snapshot), 'diff' (drift vs a baseline), 'history' "
@@ -449,6 +463,24 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    compliance = parser.add_argument_group(
+        "compliance",
+        "Compliance scorecard (used only with the 'compliance' command). Runs the "
+        "same scan and honours the same opt-in inspection flags.",
+    )
+    compliance.add_argument(
+        "--framework",
+        action="append",
+        choices=_COMPLIANCE_FRAMEWORKS,
+        default=[],
+        metavar="NAME",
+        help=(
+            "compliance: show only this framework (repeatable; default: all). One of: "
+            + ", ".join(_COMPLIANCE_FRAMEWORKS)
+            + "."
+        ),
+    )
+
     trust = parser.add_argument_group(
         "trust", "Agent trust analysis (used only with the 'trust' command)."
     )
@@ -645,6 +677,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.tools_json and args.command not in {
         "scan",
         "atlas",
+        "compliance",
         "baseline",
         "diff",
         "history",
@@ -652,12 +685,16 @@ def main(argv: list[str] | None = None) -> int:
     }:
         # Fail closed: an accepted-but-ignored manifest would look inspected.
         parser.error(
-            "--tools-json is used only with scan, atlas, baseline, diff, history and trust"
+            "--tools-json is used only with scan, atlas, compliance, baseline, diff, history and trust"
         )
     names = [name for name, _path in args.tools_json]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
         parser.error(f"--tools-json server names must be unique: {', '.join(duplicates)}")
+
+    if args.framework and args.command != "compliance":
+        # Fail closed: an ignored filter would look like it narrowed the output.
+        parser.error("--framework is used only with compliance")
 
     history_flags = (
         args.record is not None
@@ -681,6 +718,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_inventory(args)
     if args.command == "atlas":
         return _run_atlas(args)
+    if args.command == "compliance":
+        return _run_compliance(args)
     if args.command == "trust":
         return _run_trust(args)
     if args.command == "graph":
@@ -1463,6 +1502,44 @@ def _run_atlas(args: argparse.Namespace) -> int:
 
     # Same gate semantics as scan: the atlas is a view over the same findings,
     # and an unexpired acceptance relaxes the gate here exactly as it does there.
+    return _exit_code(report, args.fail_on)
+
+
+def _run_compliance(args: argparse.Namespace) -> int:
+    """The compliance scorecard (Tier 6). A per-framework-item view over scan.
+
+    Runs the same scan as ``scan``/``atlas`` with the same opt-in inspections,
+    disclosures, acceptance ledger and exit gate. The flags decide which checks
+    ran, and the scorecard says so for every row.
+    """
+    # Imported lazily so the default/help path stays light and import-isolated.
+    from .atlas.model import Framework
+    from .compliance.model import build_scorecard, scope_from_flags
+    from .compliance.render import render_json_scorecard, render_terminal_scorecard
+    from .report.writer import write_report
+
+    report = _apply_acceptance_ledger(_inspected_scan(args), args.root)
+    scope = scope_from_flags(
+        online=args.online,
+        inspect_token_stores=args.inspect_token_stores,
+        inspect_process_env=args.inspect_process_env,
+        inspect_telemetry=args.inspect_telemetry,
+        inspect_broker=args.inspect_broker,
+        inspect_skill_content=args.inspect_skill_content,
+        inspect_server_source=args.inspect_server_source,
+        inspect_live_tools=args.inspect_live_tools,
+        tools_json=bool(args.tools_json),
+        spawn_stdio=bool(args.spawn_stdio),
+    )
+    frameworks = [Framework(name) for name in args.framework] or None
+    card = build_scorecard(report, scope, frameworks)
+
+    print(render_terminal_scorecard(card), end="")
+    if args.json is not None:
+        write_report(args.json, render_json_scorecard(card))
+        print(f"wrote JSON scorecard: {args.json}", file=sys.stderr)
+
+    # Same gate as scan and atlas: the scorecard is a view over the same findings.
     return _exit_code(report, args.fail_on)
 
 

@@ -4,23 +4,24 @@ Human-readable view of [`STATUS.yaml`](./STATUS.yaml) (the source of truth). Kee
 the two in sync when a ticket changes state. Tickets and acceptance criteria are
 defined in [`BACKLOG.md`](./BACKLOG.md); requirements in [`SPEC.md`](./SPEC.md).
 
-- **Updated:** 2026-12-30
+- **Updated:** 2026-12-31
 - **Released:** 1.13.0 (`ianua-broker` on PyPI) <!-- x-release-please-version -->
-- **Test coverage:** 96.86% combined statement + branch coverage — `branch =
+- **Test coverage:** 96.91% combined statement + branch coverage — `branch =
   true`, so this is the combined measure, not line coverage alone (gate:
   `fail_under = 90` in `pyproject.toml`). Measured on this tree on Linux,
-  Python 3.13: 2491 passed, 5 skipped (4 need a non-root user, 1 needs a
+  Python 3.13: 2529 passed, 5 skipped (4 need a non-root user, 1 needs a
   container runtime). CI runs the full OS × Python matrix; its figure can differ
   by OS-specific branches.
 
-## Where things stand (2026-12-30)
+## Where things stand (2026-12-31)
 
 Facts only; each line is checkable against the repo, PyPI or GitHub.
 
 - **Last release:** 1.13.0 on 2026-12-30, a feature release (Sprint 9). The
   one before it was 1.12.0 on 2026-12-15 (Sprints 7 and 8).
-- **Built but not released:** nothing. The only commit on `main` after 1.13.0
-  is a CI dependency bump (#199) — no product change.
+- **Built but not released:** Sprint 10's compliance scorecard (T-1001). It
+  is in the source tree with tests and in no PyPI release until release-please
+  cuts one.
 - **Open tickets:** T-402 (the dogfood run on a physical lab has not been
   done), T-601 (a GitHub setting this repo cannot verify), T-805 and T-806
   (not started), and T-807 (work in other repositories, blocked on owner
@@ -55,6 +56,7 @@ Facts only; each line is checkable against the repo, PyPI or GitHub.
 | 7 | Agent content & server source checks | ✅ done — released 1.12.0 |
 | 8 | Governance layer | 🔄 in progress (T-805 ⏳, T-806 ⏳, T-807 ⏳) |
 | 9 | Framework mappings, CVSS scoring and authentication | ✅ done — released 1.13.0 |
+| 10 | Audience views (VISION Tier 6) | 🔄 in progress (T-1001 ✅ unreleased) |
 
 ## Sprint 1 — Foundations & data model
 
@@ -279,3 +281,23 @@ changes a default scan's findings, grades or gate.
 > (`schema_version` `1.2`). Grades, `--fail-on` and SARIF `security-severity`
 > still use severity. The vectors have not been reviewed by a second person.
 > No CVSS v4.0.
+
+## Sprint 10 — Audience views (VISION Tier 6)
+
+In progress. One surface is built and **unreleased**: in the source tree, in no
+PyPI release yet. The rest of Tier 6 (risk summary, heat maps, trend views) is
+not started.
+
+| Ticket | Title | Owner | Status | Release | Evidence |
+|---|---|---|---|---|---|
+| T-1001 | Compliance scorecard: findings per framework item | SEC/BE | ✅ | unreleased | `compliance/model.py`, `compliance/catalog.py`, `compliance/render.py`, `cli.py`, `tests/test_compliance.py` |
+
+> **T-1001 note:** `mcpscan compliance` rolls a scan's findings up per
+> framework item and gives each a status: findings, no findings, partly run,
+> not assessed, or no check. It honours the opt-in inspection flags and names
+> the flags that would run the checks that did not. It is not a compliance
+> attestation: a status describes what mcpscan's checks reported, and "ran"
+> means the inspection was enabled, not that it had anything to inspect. OWASP
+> LLM, OWASP MCP, NIST AI RMF and CIS are listed in full, so items with no
+> check are visible; ATT&CK and ATLAS list cited techniques only. Terminal and
+> JSON output; no HTML view and no trend over time.

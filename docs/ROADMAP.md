@@ -35,7 +35,9 @@ offline by default, deterministic and fail-closed.
 
 ## Built, not yet released
 
-Nothing as of 1.13.0 (2026-12-30).
+| ID | Change | Limits |
+|---|---|---|
+| `R-COMPLIANCE-SCORECARD` | `mcpscan compliance`: the scan's findings rolled up per framework item, with a status per item (findings, no findings, partly run, not assessed, no check) and the flags that would run the checks that did not (T-1001). First Tier 6 surface | Not a compliance attestation. Terminal and JSON only, no HTML view. ATT&CK and ATLAS list cited techniques only. "Ran" means the inspection was enabled, not that it had anything to inspect. No trend over time |
 
 ## Open
 

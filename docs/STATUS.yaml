@@ -20,13 +20,13 @@
 meta:
   product: IANUA-Broker (mcpscan)
   cli: mcpscan
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   # Bumped by release-please (extra-files); the drift guard in
   # tests/test_status_sync.py asserts it matches pyproject.toml.
   release: "1.13.0" # x-release-please-version
   source_of_truth: docs/STATUS.yaml
   view: docs/STATUS.md
-  test_coverage: "96.86% combined statement+branch, measured on Linux / Python 3.13 (gate: fail_under=90 in pyproject.toml)"
+  test_coverage: "96.91% combined statement+branch, measured on Linux / Python 3.13 (gate: fail_under=90 in pyproject.toml)"
   status_values: [done, done_doc, partial, pending, unverified]
 
 sprints:
@@ -565,3 +565,33 @@ sprints:
           the HTML report and scan --json (schema_version 1.2). Grades,
           --fail-on and SARIF security-severity still use severity. The
           vectors have not been reviewed by a second person. No CVSS v4.0.
+
+  - id: 10
+    name: "Audience views (VISION Tier 6)"
+    status: in_progress
+    tickets:
+      - id: T-1001
+        title: "Compliance scorecard: findings per framework item"
+        owner: SEC/BE
+        status: done
+        evidence:
+          [
+            src/mcpscan/compliance/model.py,
+            src/mcpscan/compliance/catalog.py,
+            src/mcpscan/compliance/render.py,
+            src/mcpscan/cli.py,
+            tests/test_compliance.py,
+          ]
+        note: >-
+          Unreleased: in the source tree, in no PyPI release yet. mcpscan
+          compliance rolls a scan's findings up per framework item and gives
+          each a status: findings, no findings, partly run, not assessed, or no
+          check. It honours the opt-in inspection flags and names the flags
+          that would run the checks that did not. It is not a compliance
+          attestation: a status describes what mcpscan's checks reported, and
+          "ran" means the inspection was enabled, not that it had anything to
+          inspect. OWASP LLM, OWASP MCP, NIST AI RMF and CIS are listed in
+          full, so items with no check are visible; ATT&CK and ATLAS list
+          cited techniques only. Terminal and JSON output; no HTML view and no
+          trend over time. The rest of Tier 6 (risk summary, heat maps, trend
+          views) is not started.

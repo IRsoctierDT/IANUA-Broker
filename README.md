@@ -119,6 +119,7 @@ mcpscan scan --show-secrets           # reveal masked (first-2/last-2) values
 mcpscan scan --fix                    # apply safe tool-scope fixes (backs up first)
 mcpscan inventory                     # classified AI/MCP asset list (see below)
 mcpscan atlas                         # findings mapped to security frameworks
+mcpscan compliance                    # scorecard: those findings per framework item
 mcpscan trust                         # per-agent Trust Score + risk relationships
 mcpscan trust --min-grade B           # CI: fail if any tool grades below B
 mcpscan graph                         # cross-server AI attack-path graph (see below)
@@ -149,7 +150,7 @@ always matches `mcpscan --help`; CI fails if it drifts.
 | Option | Description |
 |---|---|
 | `--version` | show program's version number and exit |
-| `COMMAND (scan · inventory · atlas · trust · graph · baseline · diff · history · lan · schedule · selftest · update-datapack)` | The action to run: 'scan' (localhost posture), 'inventory' (classified AI/MCP asset list), 'atlas' (findings mapped to security frameworks), 'trust' (per-agent Trust Score + risk relationships), 'graph' (AI attack-path graph: cross-server credential/tool-chaining), 'baseline' (write a posture snapshot), 'diff' (drift vs a baseline), 'history' (record dated snapshots in a store you name; show first/last seen and drift between recorded points), 'lan' (authorized network assessment), 'schedule' (emit an OS scheduler unit that runs scan+diff on a cadence), 'selftest' (confirm the scanner's core detections still fire against a known-bad fixture), or 'update-datapack' (verify a signed detection data-pack and install it locally). |
+| `COMMAND (scan · inventory · atlas · compliance · trust · graph · baseline · diff · history · lan · schedule · selftest · update-datapack)` | The action to run: 'scan' (localhost posture), 'inventory' (classified AI/MCP asset list), 'atlas' (findings mapped to security frameworks), 'compliance' (a scorecard of those findings per framework item), 'trust' (per-agent Trust Score + risk relationships), 'graph' (AI attack-path graph: cross-server credential/tool-chaining), 'baseline' (write a posture snapshot), 'diff' (drift vs a baseline), 'history' (record dated snapshots in a store you name; show first/last seen and drift between recorded points), 'lan' (authorized network assessment), 'schedule' (emit an OS scheduler unit that runs scan+diff on a cadence), 'selftest' (confirm the scanner's core detections still fire against a known-bad fixture), or 'update-datapack' (verify a signed detection data-pack and install it locally). |
 | `--root DIR` | Project root to scan for .mcp.json/.env (repeatable; default: cwd). |
 | `--json PATH` | Write a JSON report. |
 | `--html PATH` | Write an HTML report. |
@@ -189,6 +190,7 @@ always matches `mcpscan --help`; CI fails if it drifts.
 | `--verify` | history: with --store, only verify the hash chain and print the head hash; exit 2 if the store does not verify. |
 | `--expect-head SHA256` | history: refuse the store unless its head hash equals SHA256 (the value printed by the last --record). Detects a store that was rolled back or replaced, which the chain alone cannot. |
 | `--matrix` | atlas: print the full check-id → framework reference matrix without running a scan. |
+| `--framework NAME` | compliance: show only this framework (repeatable; default: all). One of: mitre_attack, mitre_atlas, owasp_llm_top10, owasp_mcp_top10, nist_ai_rmf, cis_controls_v8. |
 | `--min-grade MIN_GRADE` | trust: exit non-zero if any agent tool grades below this Trust grade. |
 | `--graph-format GRAPH_FORMAT` | graph: stdout format — 'text' (human attack-chain report, the default) or 'dot' (Graphviz DOT export to draw the graph). --json still writes the machine-readable graph JSON in either mode. |
 | `--cadence CADENCE` | schedule: how often the generated unit runs 'mcpscan scan' + 'mcpscan diff'. Required for the 'schedule' command. |
@@ -712,6 +714,67 @@ from that same data file, so a new check appears here the moment it ships.
 | `TOOL-INJECTION-TEXT` | T1656 | AML.T0051 | LLM01 | MCP03 | MANAGE | Control 16 | 8.1 |
 | `VULN-KNOWN` | T1195.001 | AML.T0010 | LLM03 | MCP04 | MAP | Control 16 | — |
 <!-- END GENERATED: checks -->
+
+### Compliance scorecard (`mcpscan compliance`)
+
+`compliance` runs the same scan and rolls the findings up **per framework
+item**: one row for each OWASP MCP Top 10 entry, OWASP LLM Top 10 entry, NIST AI
+RMF function and CIS control, plus the MITRE ATT&CK and ATLAS techniques a
+check cites. It is a view over `scan` and `atlas` — it adds no check and
+changes no grade.
+
+```console
+$ mcpscan compliance --framework owasp_mcp_top10
+IANUA-Broker — compliance scorecard
+  Not a compliance attestation. Each row reports what mcpscan's own checks found for a framework item; no findings is not proof of compliance.
+  Inspections run: default scan
+  Not run:         --online; --inspect-token-stores; --inspect-process-env; …
+
+▶ OWASP MCP Top 10 (all 10 items) — 2 with findings · 2 partly run · 4 not assessed · 2 no check
+  [FINDINGS    ] MCP01 Token Mismanagement & Secret Exposure — 1 finding(s), worst CRITICAL: CRED-PLAINTEXT (4 of 8 checks ran)
+  [PARTLY RUN  ] MCP02 Privilege Escalation via Scope Creep — 4 of 9 checks ran; not run: --inspect-broker; --inspect-skill-content; --tools-json NAME=PATH or --spawn-stdio
+  [NOT ASSESSED] MCP08 Lack of Audit and Telemetry — 0 of 6 checks ran; not run: --inspect-broker; --inspect-telemetry
+  [NO CHECK    ] MCP09 Shadow MCP Servers — mcpscan has no check for this item
+  …
+```
+
+What each status means:
+
+| Status | Meaning |
+|---|---|
+| `FINDINGS` | A check mapped to the item ran and reported at least one finding |
+| `NO FINDINGS` | Every check mapped to the item ran and none reported anything |
+| `PARTLY RUN` | Some mapped checks ran and reported nothing; the rest need an inspection that was not enabled |
+| `NOT ASSESSED` | No mapped check ran; the row names the flags that would run them |
+| `NO CHECK` | mcpscan has no check for the item |
+
+Read it with these limits in mind:
+
+- **It is not a compliance attestation.** Each check covers a narrow, documented
+  shape of a framework item. `NO FINDINGS` means those checks reported nothing;
+  it does not mean the item is satisfied. Most CIS controls and half the OWASP
+  LLM Top 10 have no check at all, and the scorecard shows them as `NO CHECK`
+  rather than leaving them out.
+- **A default scan runs a minority of the checks.** Most rows are `PARTLY RUN`
+  or `NOT ASSESSED` until you add the opt-in `--inspect-*` flags, which
+  `compliance` accepts and discloses exactly as `scan` does.
+- **"Ran" means the inspection was enabled**, not that it found anything to look
+  at. A host with no MCP configuration shows `NO FINDINGS` for the
+  configuration checks.
+- **An accepted finding still counts.** A row with findings stays `FINDINGS`
+  when they carry an acceptance from `.mcpscan-accept.json`; the row shows how
+  many are accepted. The exit code follows `--fail-on` with the same gate as
+  `scan`.
+- **MITRE ATT&CK and ATLAS have no fixed list**, so only cited techniques are
+  listed and there is no coverage figure for them.
+- **`LAN-EXPOSED` is never run here**; it belongs to `mcpscan lan`.
+
+`--framework NAME` (repeatable) narrows the output, and `--json PATH` writes the
+scorecard as JSON (`schema_version` `1.0`). The complete item lists and their
+sources are in
+[`src/mcpscan/compliance/catalog.py`](https://github.com/IRsoctierDT/IANUA-Broker/blob/main/src/mcpscan/compliance/catalog.py);
+which flag enables each check is in
+[`src/mcpscan/compliance/model.py`](https://github.com/IRsoctierDT/IANUA-Broker/blob/main/src/mcpscan/compliance/model.py).
 
 ### GitHub code scanning (SARIF)
 
