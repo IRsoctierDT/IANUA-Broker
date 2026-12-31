@@ -68,7 +68,12 @@ def dogfood_project(tmp_path: Path) -> Path:
         "OPENAI_API_KEY=sk-ABCDEFGHIJKLMNOPQRSTUVWX0123456789\nLOG=info\n",
         encoding="utf-8",
     )
-    os.chmod(env_path, 0o644)  # group/world-readable -> CRED-PERMS
+    # Intentional: the scanner's CRED-PERMS check needs a group/world-readable
+    # .env to fire. The file lives in pytest's tmp_path and holds only the
+    # placeholder key above, so nothing real is exposed. Static analysis flags
+    # this as an overly permissive mode (CodeQL code-scanning alert #9); do not
+    # tighten it to 0o600 or the test loses its point.
+    os.chmod(env_path, 0o644)
     return tmp_path
 
 
