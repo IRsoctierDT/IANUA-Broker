@@ -23,7 +23,7 @@ meta:
   updated: "2026-12-31"
   # Bumped by release-please (extra-files); the drift guard in
   # tests/test_status_sync.py asserts it matches pyproject.toml.
-  release: "1.13.0" # x-release-please-version
+  release: "1.14.0" # x-release-please-version
   source_of_truth: docs/STATUS.yaml
   view: docs/STATUS.md
   test_coverage: "96.91% combined statement+branch, measured on Linux / Python 3.13 (gate: fail_under=90 in pyproject.toml)"

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0](https://github.com/IRsoctierDT/IANUA-Broker/compare/ianua-broker-v1.13.0...ianua-broker-v1.14.0) (2026-12-31)
+
+
+### Features
+
+* **compliance:** add a per-framework-item compliance scorecard ([#206](https://github.com/IRsoctierDT/IANUA-Broker/issues/206)) ([034eb52](https://github.com/IRsoctierDT/IANUA-Broker/commit/034eb529530a9f53d66591f713caf0ff798c39bb))
+
+
+### Documentation
+
+* **status:** record the 1.12.0 and 1.13.0 releases in the roadmap and tracker ([#204](https://github.com/IRsoctierDT/IANUA-Broker/issues/204)) ([e5d1f15](https://github.com/IRsoctierDT/IANUA-Broker/commit/e5d1f15158b2aeeba6d7404b43c008700f9ced87))
+
 ## [1.13.0](https://github.com/IRsoctierDT/IANUA-Broker/compare/ianua-broker-v1.12.0...ianua-broker-v1.13.0) (2026-12-30)
 
 
